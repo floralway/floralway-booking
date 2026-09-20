@@ -27,9 +27,20 @@
   body {
     margin: 0;
     font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Heiti TC", "Microsoft JhengHei", sans-serif;
-    background: var(--bg);
+    background-color: var(--bg);
     color: var(--text);
     padding-bottom: calc(40px + env(safe-area-inset-bottom, 0px));
+  }
+  /* 花草線稿裝飾：僅在右下角一處小小的品牌花卉線稿，固定於畫面角落，不隨內容重複 */
+  .corner-ornament {
+    position: fixed;
+    right: -6px;
+    bottom: -6px;
+    width: 100px;
+    height: 100px;
+    opacity: 0.3;
+    pointer-events: none;
+    z-index: 0;
   }
   header {
     background: linear-gradient(135deg, var(--brand), var(--brand-deep));
@@ -39,7 +50,7 @@
   }
   header h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: 0.5px; }
   header p { margin: 6px 0 0; font-size: 13px; opacity: 0.92; letter-spacing: 0.5px; }
-  .container { max-width: 520px; margin: 0 auto; padding: 16px; }
+  .container { max-width: 520px; margin: 0 auto; padding: 16px; position: relative; z-index: 1; }
   .step {
     background: var(--card);
     border: 1px solid var(--border);
@@ -152,6 +163,14 @@
 </head>
 <body>
 
+<div class="corner-ornament" aria-hidden="true">
+  <svg width="100" height="100" viewBox="0 0 160 160">
+    <g fill="none" stroke="#C8602F" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M154 154 Q95.6 123.0 62 66" /><path d="M131.6 140.6 Q123.6 136.4 116.7 142.2 Q124.7 146.4 131.6 140.6 Z" /><path d="M111.2 125.0 Q116.7 117.9 112.2 110.1 Q106.7 117.2 111.2 125.0 Z" /><path d="M92.8 107.4 Q84.8 103.3 77.9 109.1 Q85.9 113.2 92.8 107.4 Z" /><path d="M76.4 87.8 Q81.9 80.6 77.4 72.8 Q71.9 80.0 76.4 87.8 Z" /><path d="M52.0 56.0 Q56.4 62.9 64.2 60.4 Q59.8 53.5 52.0 56.0 Z" /><path d="M52.0 56.0 Q46.8 62.3 51.5 69.0 Q56.8 62.7 52.0 56.0 Z" /><path d="M52.0 56.0 Q44.4 53.0 39.5 59.6 Q47.1 62.6 52.0 56.0 Z" /><path d="M52.0 56.0 Q52.5 47.8 44.7 45.2 Q44.2 53.4 52.0 56.0 Z" /><path d="M52.0 56.0 Q59.9 54.0 60.0 45.8 Q52.1 47.8 52.0 56.0 Z" /><circle cx="52" cy="56" r="2.3" /><path d="M140 158 Q112.6 143.9 96 118" /><path d="M122.9 147.3 Q117.0 144.1 112.0 148.8 Q118.0 152.0 122.9 147.3 Z" /><path d="M108.3 134.0 Q112.5 128.6 108.7 123.0 Q104.5 128.3 108.3 134.0 Z" />
+    </g>
+  </svg>
+</div>
+
 <header>
   <svg class="brand-flower" width="52" height="52" viewBox="0 0 120 120" aria-hidden="true">
     <path d="M 60.00,60.00 L 46.22,26.74 L 45.60,21.75 L 46.37,19.84 L 47.38,18.38 L 48.52,17.17 L 49.78,16.16 L 51.11,15.30 L 52.50,14.59 L 53.95,14.01 L 55.43,13.57 L 56.94,13.25 L 58.46,13.06 L 60.00,13.00 L 61.54,13.06 L 63.06,13.25 L 64.57,13.57 L 66.05,14.01 L 67.50,14.59 L 68.89,15.30 L 70.22,16.16 L 71.48,17.17 L 72.62,18.38 L 73.63,19.84 L 74.40,21.75 L 73.78,26.74 Z" fill="#FBEDE5" stroke="#FDF3EC" stroke-width="1"/>
@@ -244,10 +263,11 @@
     </div>
 
     <div class="step">
-      <h2>付款方式</h2>
+      <h2>付款方式與定金金額</h2>
       <div id="payment-list">
-        <label class="radio-item checked"><input type="radio" name="payment" value="轉帳" checked> 轉帳（整筆付清）</label>
+        <label class="radio-item checked"><input type="radio" name="payment" value="轉帳" checked> 轉帳</label>
       </div>
+      <div class="summary-box" id="deposit-summary">請先選擇服務項目</div>
       <div class="payment-info-box" id="payment-info-box">
         <div class="pay-info-row">
           <span class="pay-info-label">銀行</span>
@@ -264,11 +284,6 @@
 
       <label for="f-last5">匯款帳號後五碼（選填）</label>
       <input type="text" id="f-last5" maxlength="5" inputmode="numeric" placeholder="例如：12345">
-    </div>
-
-    <div class="step">
-      <h2>訂金金額</h2>
-      <div class="summary-box" id="deposit-summary">請先選擇服務項目</div>
     </div>
 
     <div class="error-msg" id="submit-error"></div>
@@ -524,8 +539,8 @@ function renderServices() {
         '<span class="opt-name">' + s.name + '</span>' +
         (s.desc ? '<div class="opt-desc">' + s.desc + '</div>' : '') +
         (s.durationMinutes ? '<div class="opt-meta"><span>時長約 ' + s.durationMinutes + ' 分鐘</span></div>' : '') +
-        (s.price ? '<div class="opt-price">服務價格：' + s.price + '</div>' : '') +
-        (s.deposit ? '<div class="opt-deposit">訂金 NT$ ' + s.deposit + '</div>' : '') +
+        (s.price ? '<div class="opt-price">服務價格：NT$ ' + s.price + '</div>' : '') +
+        (s.deposit ? '<div class="opt-deposit">定金：NT$ ' + s.deposit + '</div>' : '') +
       '</span>';
     list.appendChild(item);
   });
@@ -600,13 +615,16 @@ function updateDepositSummary(selected, byCode) {
     return;
   }
   var total = 0;
-  var lines = selected.map(function (code) {
+  var blocks = selected.map(function (code) {
     var s = byCode[code];
+    var price = s ? (Number(s.price) || 0) : 0;
     var deposit = s ? (Number(s.deposit) || 0) : 0;
     total += deposit;
-    return (s ? s.name : code) + '：NT$ ' + deposit;
+    return (s ? s.name : code) +
+      '<br>服務價格：NT$ ' + price +
+      '<br>定金：NT$ ' + deposit;
   });
-  box.innerHTML = lines.join('<br>') + '<br><strong>訂金合計：NT$ ' + total + '</strong>';
+  box.innerHTML = blocks.join('<br><br>') + '<br><br><strong>定金合計：NT$ ' + total + '</strong>';
 }
 
 // ========== 日期 / 時段 ==========
