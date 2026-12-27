@@ -1,691 +1,611 @@
 /**
- * Floralway 線上預約系統 — Google Apps Script 後端
+ * Floralway 線上預約系統 — Google Apps Script 後端（第 2 版，2026-12-28）
  *
- * 這個檔案要貼到「【勿刪除】Floralway預約系統_資料庫」試算表的
- * 擴充功能 > Apps Script 綁定指令碼專案裡（不是獨立專案）。
+ * 綁定在「【勿刪除】Floralway預約系統_資料庫」試算表。新舊兩個預約頁共用同一個網址。
  *
- * 部署方式：部署 > 新增部署作業 > 類型選「網頁應用程式」
- *   - 執行身分：我（你自己的帳號）
- *   - 具有應用程式存取權的使用者：所有人
- * 部署後會拿到一個 exec 結尾的網址，那就是前端 LIFF 表單要打的 API 網址。
- *
- * 使用前必須先在「專案設定 > 指令碼屬性」加入：
- *   LINE_CHANNEL_ACCESS_TOKEN = (Messaging API channel access token)
- *   CALENDAR_ID = (要同步忙碌時段的 Google 日曆 ID，留空則用你的預設日曆)
- *   PAYMENT_BANK_NAME = (匯款銀行名稱，會即時顯示在預約頁面付款方式底下)
- *   PAYMENT_BANK_ACCOUNT = (匯款帳號，會即時顯示在預約頁面付款方式底下)
- *
- * 上面兩個 PAYMENT_ 開頭的屬性只會存在「指令碼屬性」裡，絕對不要寫進這個檔案
- * 或任何會上傳到公開 GitHub repo 的檔案，避免帳號外流。
+ * 指令碼屬性（專案設定 > 指令碼屬性）：
+ *   LINE_CHANNEL_ACCESS_TOKEN、CALENDAR_ID、PAYMENT_BANK_NAME、PAYMENT_BANK_ACCOUNT（原本就有）
+ *   OWNER_LINE_ID、APP_SECRET（執行一次 setupV2 會自動產生）
+ * 帳號、權杖只放在指令碼屬性，不要寫進這個檔案，也不要上傳到公開的 GitHub。
  */
 
-// ===================== 基本設定 =====================
+// ===================== 設定 =====================
 
-var SHEET_NAMES = {
-  SERVICES: '服務設定',
-  BOOKINGS: '預約紀錄',
-  NOTIFICATIONS: '通知記錄'
-};
+var SHEET_NAMES = { SERVICES: '服務設定', BOOKINGS: '預約紀錄', NOTIFICATIONS: '通知記錄' };
+var PAGE_URL = 'https://floralway.github.io/floralway-booking/new/';
+var API_URL = 'https://script.google.com/macros/s/AKfycby_d8CbhHDwuHblWqkVnzvVUyzlN4g3bxHoKcnj5Fm_IrpoiEIczcxETIkx6j9dUU7d/exec';
+var IMG_URL = PAGE_URL + 'line/';
+var IMG_VER = '?v=1';
+var TZ = 'Asia/Taipei';
+var START_TIMES = ['10:00', '11:30', '13:30', '15:00', '16:30', '18:00'];
+var LATEST_END = 21 * 60 + 30;          // 服務最晚 21:30 結束
+var MIN_DAYS = 3, MAX_DAYS = 60;        // 最早約 3 天後，最晚約 60 天後
+var BUFFER = 30, HOME_BUFFER = 60;      // 前後緩衝（分鐘）；到府 60 分鐘
+var AWAY_DAY = ['09:00', '21:30'];      // 外縣市：整天保留
+var HOLD_HOURS = 24;
+var HOME_PREFIX = '到府：', STUDIO = '台中工作室';
+var EAST = /宜蘭|花蓮|[台臺]東|東部/;
+var EXTRA_COLUMNS = ['Email', '行程邀請Email', '陪購表單', '穿搭困擾', '想了解的方案', '車馬費', '提醒_成立已發送', '提醒_對帳已通知'];
 
-var BOOKING_COLUMNS = [
-  '預約編號', '姓名', '電話', '生日', '服務區域', '服務項目', '訂金金額',
-  '預約日期', '預約時段', '付款方式', '匯款後五碼', 'LINE_userId', 'LINE顯示名稱',
-  '填單時間', '狀態', '確認到帳時間', '日曆事件ID',
-  '提醒_保留中已發送', '提醒_未完成2', '提醒_行前7天', '提醒_行前3天', '備註'
-];
-
-// 2026-09-17 起：「是否已加入客戶日曆」欄改為「日曆事件ID」（存放保留時段用的日曆事件ID，
-// 方便之後自動取消／更新），「提醒_未完成1」欄改為「提醒_保留中已發送」（改用24小時保留機制，
-// 詳見下方「訂金保留與自動釋出」章節）。既有試算表的欄位標題需要跟著改名，程式才讀得到正確欄位。
-
-function getSS_() {
-  return SpreadsheetApp.getActiveSpreadsheet();
-}
-
+function getSS_() { return SpreadsheetApp.getActiveSpreadsheet(); }
 function getSheet_(name) {
   var sh = getSS_().getSheetByName(name);
   if (!sh) throw new Error('找不到分頁：' + name);
   return sh;
 }
+function prop_(key) { return PropertiesService.getScriptProperties().getProperty(key) || ''; }
 
-function getScriptProp_(key) {
-  return PropertiesService.getScriptProperties().getProperty(key);
+/** 只需執行一次：補上新欄位、產生安全碼、記住 Evelyn 的 LINE */
+function setupV2() {
+  var sh = getSheet_(SHEET_NAMES.BOOKINGS);
+  ensureColumns_(sh);
+  var p = PropertiesService.getScriptProperties();
+  if (!p.getProperty('APP_SECRET')) p.setProperty('APP_SECRET', Utilities.getUuid() + Utilities.getUuid());
+  if (!p.getProperty('OWNER_LINE_ID')) {
+    var t = readTable_(sh);
+    for (var i = 0; i < t.rows.length; i++) {
+      if (t.rows[i]['LINE顯示名稱'] === 'Evelyn H.' && t.rows[i]['LINE_userId']) {
+        p.setProperty('OWNER_LINE_ID', t.rows[i]['LINE_userId']);
+        break;
+      }
+    }
+  }
+  Logger.log('安全碼：' + (prop_('APP_SECRET') ? '好了' : '沒有') + '｜Evelyn LINE：' + (prop_('OWNER_LINE_ID') ? '好了' : '沒有') +
+    '｜LINE 權杖：' + (prop_('LINE_CHANNEL_ACCESS_TOKEN') ? '有' : '沒有') + '｜檢查的行事曆：' + busyCalendars_().map(function (c) { return c.getName(); }).join('、') +
+    '｜預約寫入：' + getCalendar_().getName());
 }
+
+function ensureColumns_(sh) {
+  var header = sh.getRange(1, 1, 1, sh.getLastColumn()).getDisplayValues()[0];
+  EXTRA_COLUMNS.forEach(function (c) {
+    if (header.indexOf(c) === -1) { header.push(c); sh.getRange(1, header.length).setValue(c); }
+  });
+}
+
+/** 讀成物件陣列；一律讀「顯示文字」，日期與時段才不會被試算表轉掉 */
+function readTable_(sh) {
+  var v = sh.getDataRange().getDisplayValues(), header = v[0], rows = [];
+  for (var r = 1; r < v.length; r++) {
+    var o = { _row: r + 1 };
+    header.forEach(function (h, i) { if (h) o[h] = v[r][i]; });
+    rows.push(o);
+  }
+  return { header: header, rows: rows };
+}
+function setCell_(sh, header, row, col, value) {
+  var i = header.indexOf(col);
+  if (i === -1) throw new Error('找不到欄位：' + col);
+  sh.getRange(row, i + 1).setValue(value);
+}
+function findBooking_(id) {
+  var sh = getSheet_(SHEET_NAMES.BOOKINGS), t = readTable_(sh);
+  for (var i = 0; i < t.rows.length; i++) if (t.rows[i]['預約編號'] === id) return { sh: sh, header: t.header, b: t.rows[i] };
+  return null;
+}
+/** 客人自己打的字：避免被當成公式，也保留開頭的 0 */
+function text_(s, max) {
+  s = String(s === undefined || s === null ? '' : s).replace(/[\u0000-\u0009\u000b-\u001f]/g, ' ').trim().slice(0, max || 200);
+  return s ? "'" + s : '';
+}
+
+function token_(id, role) {
+  var secret = prop_('APP_SECRET');
+  if (!secret) throw new Error('尚未執行 setupV2');
+  var sig = Utilities.computeHmacSha256Signature(role + '|' + id, secret);
+  return Utilities.base64EncodeWebSafe(sig).replace(/=+$/, '').slice(0, 24);
+}
+function checkToken_(id, role, k) { return !!id && !!k && token_(id, role) === k; }
+function manageUrl_(id) { return PAGE_URL + '?b=' + encodeURIComponent(id) + '&k=' + token_(id, 'c'); }
 
 // ===================== HTTP 進入點 =====================
 
 function doGet(e) {
+  var q = e.parameter;
+  if (q.action === 'owner') return ownerPage_(q.b, q.k, q.do);
   try {
-    var action = e.parameter.action || '';
-    var result;
-    if (action === 'services') {
-      result = getActiveServices_();
-    } else if (action === 'busyslots') {
-      result = getBusySlots_(e.parameter.start, e.parameter.end);
-    } else if (action === 'paymentinfo') {
-      result = getPaymentInfo_();
-    } else {
-      result = { error: '未知的 action：' + action };
+    switch (q.action) {
+      case 'services': return json_(getActiveServices_());
+      case 'busyslots': return json_(getBusySlots_(q.start, q.end));
+      case 'paymentinfo': return json_({ bankName: prop_('PAYMENT_BANK_NAME'), bankAccount: prop_('PAYMENT_BANK_ACCOUNT') });
+      case 'avail': return json_(getAvail_(q.svc, q.city, q.month));
+      case 'booking': return json_(getBooking_(q.b, q.k));
+      default: return json_({ error: '未知的 action：' + (q.action || '') });
     }
-    return jsonOutput_(result);
-  } catch (err) {
-    return jsonOutput_({ error: String(err) });
-  }
+  } catch (err) { return json_({ error: String(err) }); }
 }
 
 function doPost(e) {
   try {
     var body = JSON.parse(e.postData.contents);
-    var action = body.action || 'submit';
-    var result;
-    if (action === 'submit') {
-      result = submitBooking_(body);
-    } else {
-      result = { success: false, error: '未知的 action：' + action };
+    switch (body.action || 'submit') {
+      case 'submit': return json_(submitBooking_(body));
+      case 'last5': return json_(saveLast5_(body));
+      case 'prep': return json_(savePrep_(body));
+      case 'sync': return json_(saveSync_(body));
+      default: return json_({ success: false, error: '未知的 action：' + body.action });
     }
-    return jsonOutput_(result);
-  } catch (err) {
-    return jsonOutput_({ success: false, error: String(err) });
-  }
+  } catch (err) { return json_({ success: false, error: String(err) }); }
 }
+function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 
-function jsonOutput_(obj) {
-  return ContentService.createTextOutput(JSON.stringify(obj))
-    .setMimeType(ContentService.MimeType.JSON);
+function withLock_(fn) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try { return fn(); } finally { lock.releaseLock(); }
 }
 
 // ===================== 服務設定 =====================
 
-/**
- * 回傳所有「是否上架」= TRUE 的服務項目
- * [{code, name, desc, price, deposit, durationMinutes, regions, requires}]
- */
 function getActiveServices_() {
-  var sh = getSheet_(SHEET_NAMES.SERVICES);
-  var values = sh.getDataRange().getValues();
-  var header = values[0];
-  var idx = {};
-  header.forEach(function (h, i) { idx[h] = i; });
-
-  var list = [];
-  for (var r = 1; r < values.length; r++) {
-    var row = values[r];
-    if (!row[idx['服務代碼']]) continue;
-    var onShelf = row[idx['是否上架']];
-    if (onShelf !== true && String(onShelf).toUpperCase() !== 'TRUE') continue;
-
+  var v = getSheet_(SHEET_NAMES.SERVICES).getDataRange().getValues(), h = v[0], list = [];
+  for (var r = 1; r < v.length; r++) {
+    var o = {};
+    h.forEach(function (x, i) { o[x] = v[r][i]; });
+    if (!o['服務代碼'] || String(o['是否上架']).toUpperCase() !== 'TRUE') continue;
     list.push({
-      code: row[idx['服務代碼']],
-      name: row[idx['服務名稱']],
-      desc: row[idx['說明文字']] || '',
-      price: row[idx['服務價格']] || '',
-      deposit: row[idx['訂金金額']] || 0,
-      durationMinutes: row[idx['服務時長（分鐘）']] || 0,
-      regions: row[idx['可服務區域']] || '',
-      requires: row[idx['必選搭配服務代碼']] || ''
+      code: o['服務代碼'], name: o['服務名稱'], desc: o['說明文字'] || '', price: o['服務價格'] || '',
+      deposit: Number(o['訂金金額']) || 0, durationMinutes: Number(o['服務時長（分鐘）']) || 0,
+      regions: o['可服務區域'] || '', requires: o['必選搭配服務代碼'] || ''
     });
   }
   return { services: list };
 }
-
-// ===================== 匯款資訊（即時從指令碼屬性讀取） =====================
-// 帳戶名稱/帳號只存在 Apps Script 的「指令碼屬性」，不會寫進這個檔案，
-// 前端會在使用者選好付款方式後，用這個 action 即時打API拿資料顯示。
-
-function getPaymentInfo_() {
-  return {
-    bankName: getScriptProp_('PAYMENT_BANK_NAME') || '',
-    bankAccount: getScriptProp_('PAYMENT_BANK_ACCOUNT') || ''
-  };
+function serviceMap_() {
+  var m = {};
+  getActiveServices_().services.forEach(function (s) { m[s.code] = s; });
+  return m;
+}
+function serviceNames_(codes, m) {
+  return String(codes || '').split('、').filter(String).map(function (c) { return m[c] ? m[c].name : c; }).join('、');
+}
+function duration_(codes, m) {
+  return String(codes || '').split('、').reduce(function (n, c) { return n + (m[c] ? m[c].durationMinutes : 0); }, 0) || 90;
 }
 
-// ===================== 日曆忙碌時段 =====================
+// ===================== 日期時間 =====================
+
+function at_(date, time) { return new Date(date + 'T' + time + ':00+08:00'); }
+function ymd_(d) { return Utilities.formatDate(d, TZ, 'yyyy-MM-dd'); }
+function normDate_(s) {
+  var m = String(s || '').match(/(\d{4})\D(\d{1,2})\D(\d{1,2})/);
+  return m ? m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2) : '';
+}
+function normTime_(s) {
+  var m = String(s || '').match(/(\d{1,2}):(\d{2})/);
+  return m ? ('0' + m[1]).slice(-2) + ':' + m[2] : '';
+}
+function weekday_(date) { return new Date(date + 'T00:00:00Z').getUTCDay(); }
+function showDate_(s) {
+  var d = normDate_(s);
+  return d ? Number(d.slice(5, 7)) + ' 月 ' + Number(d.slice(8)) + ' 日（' + '日一二三四五六'.charAt(weekday_(d)) + '）' : '';
+}
+function showTime_(s, min) {
+  var t = normTime_(s);
+  if (!t) return '';
+  var e = Number(t.slice(0, 2)) * 60 + Number(t.slice(3)) + min;
+  return t + ' – ' + ('0' + Math.floor(e / 60)).slice(-2) + ':' + ('0' + e % 60).slice(-2);
+}
+function daysFromToday_(date) { return Math.round((at_(date, '00:00') - at_(ymd_(new Date()), '00:00')) / 864e5); }
+
+// ===================== 行事曆與可預約時段 =====================
 
 function getCalendar_() {
-  var calId = getScriptProp_('CALENDAR_ID');
-  if (calId) {
-    var cal = CalendarApp.getCalendarById(calId);
-    if (cal) return cal;
-  }
-  return CalendarApp.getDefaultCalendar();
+  var id = prop_('CALENDAR_ID'), cal = id ? CalendarApp.getCalendarById(id) : null;
+  return cal || CalendarApp.getDefaultCalendar();
+}
+function busyCalendars_() {
+  var own = getCalendar_(), seen = {}, list = [];
+  [own].concat(CalendarApp.getAllCalendars()).forEach(function (c) {
+    var id = c.getId();
+    if (seen[id] || /#(holiday|contacts)@|addressbook/.test(id)) return;
+    seen[id] = 1; list.push(c);
+  });
+  return list;
+}
+/** 整天行程標「有空」通常不擋；但服務／陪跑／講座／帶狀課程這幾本的整天行程一律當作有事 */
+function busyEvents_(from, to) {
+  var out = [];
+  busyCalendars_().forEach(function (c) {
+    var work = /服務|陪跑|講座|課程/.test(c.getName());
+    c.getEvents(from, to).forEach(function (ev) {
+      var free = false;
+      try { free = ev.getTransparency() === CalendarApp.EventTransparency.TRANSPARENT; } catch (err) {}
+      var allDay = ev.isAllDayEvent();
+      if (free && !(work && allDay)) return;
+      try { if (ev.getMyStatus() === CalendarApp.GuestStatus.NO) return; } catch (err) {}
+      out.push({ s: (allDay ? ev.getAllDayStartDate() : ev.getStartTime()).getTime(), e: (allDay ? ev.getAllDayEndDate() : ev.getEndTime()).getTime() });
+    });
+  });
+  return out;
+}
+function isAway_(city) {
+  city = String(city || '');
+  if (!city || city === STUDIO) return false;
+  return !/^(到府：)?[台臺]中/.test(city);
+}
+/** 這個服務在這個時間，需要整段空著的範圍 */
+function neededRange_(date, time, city, min) {
+  if (isAway_(city)) return { s: at_(date, AWAY_DAY[0]).getTime(), e: at_(date, AWAY_DAY[1]).getTime() };
+  var b = String(city || '').indexOf(HOME_PREFIX) === 0 ? HOME_BUFFER : BUFFER, s = at_(date, time).getTime();
+  return { s: s - b * 6e4, e: s + (min + b) * 6e4 };
+}
+function isFree_(range, busy) { return !busy.some(function (x) { return range.s < x.e && range.e > x.s; }); }
+function slotOk_(date, time, min) {
+  var n = daysFromToday_(date), m = Number(time.slice(0, 2)) * 60 + Number(time.slice(3)) + min;
+  return n >= MIN_DAYS && n <= MAX_DAYS && weekday_(date) !== 0 && START_TIMES.indexOf(time) !== -1 && m <= LATEST_END;
 }
 
-/**
- * 回傳指定日期區間內的忙碌時段，以及週日整天視為忙碌
- * start/end: 'YYYY-MM-DD'
- */
+function getAvail_(code, city, month) {
+  var s = serviceMap_()[code];
+  if (!s || !s.durationMinutes) return { error: '找不到服務：' + code };
+  if (!/^\d{4}-\d{2}$/.test(month || '')) return { error: 'month 格式錯誤' };
+  city = String(city || '').slice(0, 60);
+  var y = Number(month.slice(0, 4)), mo = Number(month.slice(5)), last = new Date(Date.UTC(y, mo, 0)).getUTCDate();
+  var from = at_(month + '-01', '00:00'), busy = busyEvents_(from, new Date(from.getTime() + last * 864e5)), days = {};
+  for (var d = 1; d <= last; d++) {
+    var date = month + '-' + ('0' + d).slice(-2);
+    var ok = START_TIMES.filter(function (t) { return slotOk_(date, t, s.durationMinutes) && isFree_(neededRange_(date, t, city, s.durationMinutes), busy); });
+    if (ok.length) days[date] = ok;
+  }
+  return { days: days };
+}
+
+/** 舊預約頁用 */
 function getBusySlots_(start, end) {
-  if (!start || !end) {
-    return { error: '缺少 start 或 end 參數' };
+  if (!start || !end) return { error: '缺少 start 或 end 參數' };
+  var from = at_(start, '00:00'), to = new Date(at_(end, '00:00').getTime() + 864e5);
+  var busy = busyEvents_(from, to).map(function (b) { return { start: new Date(b.s).toISOString(), end: new Date(b.e).toISOString(), allDay: false }; });
+  for (var t = from.getTime(); t < to.getTime(); t += 864e5) {
+    if (weekday_(ymd_(new Date(t))) === 0) busy.push({ start: new Date(t).toISOString(), end: new Date(t + 864e5 - 1).toISOString(), allDay: true });
   }
+  return { busy: busy };
+}
+
+/** 保留時段：行程寫實際服務時間；外縣市另外加一筆擋住整天。回傳事件 ID（多筆用空格分開） */
+function createHold_(name, svcName, date, time, city, min) {
+  var cal = getCalendar_(), s = at_(date, time);
+  var ids = [cal.createEvent('[保留] ' + name + '－' + svcName, s, new Date(s.getTime() + min * 6e4), { location: city || '' }).getId()];
+  if (isAway_(city)) ids.push(cal.createEvent('[外縣市整天] ' + name + '－' + city, at_(date, AWAY_DAY[0]), at_(date, AWAY_DAY[1])).getId());
+  return ids.join(' ');
+}
+function eachEvent_(ids, fn) {
   var cal = getCalendar_();
-  var startDate = new Date(start + 'T00:00:00');
-  var endDate = new Date(end + 'T23:59:59');
-  var events = cal.getEvents(startDate, endDate);
-
-  var busy = events.map(function (ev) {
-    return {
-      start: ev.getStartTime().toISOString(),
-      end: ev.getEndTime().toISOString(),
-      allDay: ev.isAllDayEvent()
-    };
+  String(ids || '').split(' ').filter(String).forEach(function (id, i) {
+    try { var ev = cal.getEventById(id); if (ev) fn(ev, i); } catch (err) { Logger.log('行事曆：' + err); }
   });
-
-  // 週日整天列為不可預約
-  var sundays = [];
-  var cursor = new Date(startDate);
-  while (cursor <= endDate) {
-    if (cursor.getDay() === 0) {
-      var dayStart = new Date(cursor);
-      dayStart.setHours(0, 0, 0, 0);
-      var dayEnd = new Date(cursor);
-      dayEnd.setHours(23, 59, 59, 999);
-      sundays.push({ start: dayStart.toISOString(), end: dayEnd.toISOString(), allDay: true });
-    }
-    cursor.setDate(cursor.getDate() + 1);
-  }
-
-  return { busy: busy.concat(sundays) };
 }
 
-// ===================== 日曆保留（Hold）輔助函式 =====================
-// 訂金 > 0 的預約，送出當下就會在日曆上建立一個「保留」事件，讓這個時段
-// 立刻對其他客戶顯示為忙碌（不用等你手動確認）；24小時內沒收到款項會
-// 自動刪除這個事件、釋出時段（詳見下方「訂金保留與自動釋出」章節）。
-// 固定用90分鐘計算保留時長，跟前端「busyslots」判斷可預約時段時的假設一致。
+// ===================== 預約送出（新舊兩版共用） =====================
 
-function createHoldEvent_(name, serviceDisplayNames, dateStr, timeStr) {
-  try {
-    if (!dateStr || !timeStr) return '';
-    var start = new Date(dateStr + 'T' + timeStr + ':00');
-    if (isNaN(start.getTime())) return '';
-    var end = new Date(start.getTime() + 90 * 60000);
-    var cal = getCalendar_();
-    var ev = cal.createEvent('[保留] ' + name + '－' + serviceDisplayNames, start, end);
-    return ev.getId();
-  } catch (err) {
-    Logger.log('建立日曆保留事件失敗: ' + err);
-    return '';
-  }
-}
-
-/** 訂金確認到帳後，把日曆事件標題的「[保留]」拿掉，代表這是已確定的預約 */
-function markCalendarEventConfirmed_(eventId, name, serviceDisplayNames) {
-  if (!eventId) return;
-  try {
-    var cal = getCalendar_();
-    var ev = cal.getEventById(eventId);
-    if (ev) ev.setTitle(name + '－' + serviceDisplayNames);
-  } catch (err) {
-    Logger.log('更新日曆事件標題失敗: ' + err);
-  }
-}
-
-/** 保留逾時釋出時，刪除對應的日曆保留事件 */
-function deleteHoldEvent_(eventId) {
-  if (!eventId) return;
-  try {
-    var cal = getCalendar_();
-    var ev = cal.getEventById(eventId);
-    if (ev) ev.deleteEvent();
-  } catch (err) {
-    Logger.log('刪除日曆保留事件失敗: ' + err);
-  }
-}
-
-// ===================== 預約送出 =====================
-
-function generateBookingId_() {
-  var now = new Date();
-  var stamp = Utilities.formatDate(now, Session.getScriptTimeZone() || 'Asia/Taipei', 'yyMMddHHmmss');
-  var rand = Math.floor(Math.random() * 90 + 10); // 2位數
-  return 'B' + stamp + rand;
-}
-
-/**
- * body 預期格式：
- * {
- *   name, phone, birthday,               // 姓名/電話/生日 (birthday: 'YYYY-MM-DD')
- *   regions: ['台中', ...],               // 服務區域（可複選）
- *   services: ['COLOR2', 'PRECONSULT'],   // 服務項目代碼陣列
- *   date: 'YYYY-MM-DD',
- *   time: 'HH:mm',
- *   paymentMethod: '轉帳',   // 2026-09-16 起僅保留轉帳（整筆付清）一種付款方式，分期付款選項已移除
- *   last5Digits,             // 匯款帳號後五碼，選填。填了視為「已付款」，沒填視為「未付款」
- *                            // ——訂金>0時兩種情況會分別發不同的LINE訊息（見下方），且未付款的
- *                            // 會進入「保留24小時，逾時自動釋出」機制，詳見「訂金保留與自動釋出」章節
- *   lineUserId, lineDisplayName,
- *   note
- * }
- */
 function submitBooking_(body) {
-  if (!body.name || !body.phone || !body.services || body.services.length === 0) {
-    return { success: false, error: '缺少必要欄位（姓名/電話/服務項目）' };
+  var v2 = body.v === 2, m = serviceMap_(), codes = (body.services || []).map(String);
+  if (!body.name || !codes.length) return { success: false, error: '缺少必要欄位（稱呼／服務）' };
+  if (!body.phone && !body.email) return { success: false, error: '請留下手機或 Email' };
+  for (var i = 0; i < codes.length; i++) {
+    if (!m[codes[i]]) return { success: false, error: '找不到服務：' + codes[i] };
+    if (!v2 && m[codes[i]].requires && codes.indexOf(m[codes[i]].requires) === -1) return { success: false, error: '選擇「' + m[codes[i]].name + '」時，必須同時選擇預諮詢' };
   }
+  var deposit = codes.reduce(function (n, c) { return n + m[c].deposit; }, 0), joined = codes.join('、');
+  var city = v2 ? String(body.city || '') : (body.regions || []).join('、');
+  var min = duration_(joined, m), names = serviceNames_(joined, m), last5 = /^\d{5}$/.test(body.last5Digits || '') ? body.last5Digits : '';
+  var date = normDate_(body.date), time = normTime_(body.time);
+  if (deposit > 0 && (!date || !time || !city)) return { success: false, error: '請選擇地點、日期和時段' };
 
-  // 業務規則檢查：選了年度陪跑（COACHING）必須同時選預諮詢（PRECONSULT）
-  var servicesData = getActiveServices_().services;
-  var requiresMap = {};
-  var serviceNameMap = {};
-  servicesData.forEach(function (s) {
-    requiresMap[s.code] = s.requires;
-    serviceNameMap[s.code] = s.name;
+  var id = 'B' + Utilities.formatDate(new Date(), TZ, 'yyMMddHHmmss') + Math.floor(Math.random() * 90 + 10);
+  var saved = withLock_(function () {
+    var eventId = '';
+    if (deposit > 0) {
+      if (weekday_(date) === 0) return { error: '週日無法預約，請選擇其他日期' };
+      if (v2 && !slotOk_(date, time, min)) return { error: '這個時段不能約了，換一個時間好嗎', taken: true };
+      var r = neededRange_(date, time, city, min);
+      if (!isFree_(r, busyEvents_(new Date(r.s), new Date(r.e)))) return { error: '這個時段剛剛被約走了，換一個時間好嗎', taken: true };
+      eventId = createHold_(String(body.name).slice(0, 30), names, date, time, city, min);
+    }
+    var fee = '';
+    if (codes[0] === 'SHOPPING' && isAway_(city)) fee = EAST.test(city) ? '東部另外報價' : '3000';
+    if (codes[0] === 'CLOSET' && city.indexOf(HOME_PREFIX) === 0) fee = '另外核算';
+    var row = {
+      '預約編號': id, '姓名': text_(body.name, 30), '電話': text_(body.phone, 20), 'Email': text_(body.email, 80),
+      '生日': text_(normDate_(body.birthday)), '服務區域': text_(city, 60), '服務項目': joined, '訂金金額': deposit,
+      '預約日期': text_(date), '預約時段': text_(time), '付款方式': deposit > 0 ? '轉帳' : '', '匯款後五碼': text_(last5),
+      'LINE_userId': /^U[0-9a-f]{32}$/.test(body.lineUserId || '') ? body.lineUserId : '', 'LINE顯示名稱': text_(body.lineDisplayName, 40),
+      '填單時間': new Date(), '狀態': last5 ? '待對帳' : '待確認', '日曆事件ID': eventId, '備註': text_(body.note, 300),
+      '穿搭困擾': text_(body.worry, 100), '想了解的方案': text_(body.interest, 40), '車馬費': fee
+    };
+    var sh = getSheet_(SHEET_NAMES.BOOKINGS);
+    ensureColumns_(sh);
+    var header = sh.getRange(1, 1, 1, sh.getLastColumn()).getDisplayValues()[0];
+    sh.appendRow(header.map(function (h) { return row[h] === undefined ? '' : row[h]; }));
+    SpreadsheetApp.flush();
+    return {};
   });
+  if (saved.error) return { success: false, error: saved.error, taken: !!saved.taken };
 
-  for (var i = 0; i < body.services.length; i++) {
-    var code = body.services[i];
-    var req = requiresMap[code];
-    if (req && body.services.indexOf(req) === -1) {
-      return {
-        success: false,
-        error: '選擇「' + code + '」時，必須同時選擇「' + req + '」'
-      };
-    }
+  if (deposit > 0) {
+    try {
+      var f = findBooking_(id);
+      if (last5) notifyOwner_(f, m); else sendCard_(f.b, 'received', m, '收到預約（保留 24 小時）');
+    } catch (err) { Logger.log('通知失敗：' + err); }
   }
-
-  // 週日禁止預約
-  if (body.date) {
-    var d = new Date(body.date + 'T00:00:00');
-    if (d.getDay() === 0) {
-      return { success: false, error: '週日無法預約，請選擇其他日期' };
-    }
-  }
-
-  // 計算訂金總額
-  var depositMap = {};
-  servicesData.forEach(function (s) { depositMap[s.code] = Number(s.deposit) || 0; });
-  var totalDeposit = body.services.reduce(function (sum, code) {
-    return sum + (depositMap[code] || 0);
-  }, 0);
-
-  var serviceDisplayNames = body.services.map(function (code) {
-    return serviceNameMap[code] || code;
-  }).join('、');
-
-  var bookingId = generateBookingId_();
-  var now = new Date();
-  var last5 = body.last5Digits || '';
-
-  // 訂金 > 0 才需要在日曆上建立保留時段（訂金 $0 的預約，例如單選線上預諮詢，
-  // 是走 Calendly 另外約時段，不使用這裡的日期/時段欄位，也不需要保留機制）
-  var eventId = '';
-  if (totalDeposit > 0) {
-    eventId = createHoldEvent_(body.name, serviceDisplayNames, body.date, body.time);
-  }
-
-  var row = {
-    '預約編號': bookingId,
-    '姓名': body.name,
-    '電話': body.phone,
-    '生日': body.birthday || '',
-    '服務區域': (body.regions || []).join('、'),
-    '服務項目': body.services.join('、'),
-    '訂金金額': totalDeposit,
-    '預約日期': body.date || '',
-    '預約時段': body.time || '',
-    '付款方式': body.paymentMethod || '',
-    '匯款後五碼': last5,
-    'LINE_userId': body.lineUserId || '',
-    'LINE顯示名稱': body.lineDisplayName || '',
-    '填單時間': now,
-    '狀態': '待確認',
-    '確認到帳時間': '',
-    '日曆事件ID': eventId,
-    '提醒_保留中已發送': '',
-    '提醒_未完成2': '',
-    '提醒_行前7天': '',
-    '提醒_行前3天': '',
-    '備註': body.note || ''
-  };
-
-  var sh = getSheet_(SHEET_NAMES.BOOKINGS);
-  var newRow = BOOKING_COLUMNS.map(function (col) { return row[col]; });
-  sh.appendRow(newRow);
-
-  // 訂金 > 0 才需要送出「收到預約申請」的即時LINE通知；依「後五碼是否已填」分兩種內容
-  if (totalDeposit > 0 && body.lineUserId) {
-    var dateStr = formatDateValue_(body.date);
-    var bankName = getScriptProp_('PAYMENT_BANK_NAME') || '';
-    var bankAccount = getScriptProp_('PAYMENT_BANK_ACCOUNT') || '';
-    var msg;
-    var notifyType;
-
-    if (last5) {
-      // 情境B：送出時已填後五碼，視為已付款，等待人工核對入帳
-      msg = '嗨 ' + body.name + '，我們已收到您的預約申請與匯款資料！\n\n' +
-        '✦ 預約項目：' + serviceDisplayNames + '\n' +
-        '✦ 預約時間：' + dateStr + ' ' + body.time + '\n' +
-        '✦ 填寫後五碼：' + last5 + '\n\n' +
-        '我們會在核對定金入帳後，盡快發送「預約正式成立」通知給您，請稍候我們的確認訊息喔！';
-      notifyType = '送出預約通知（已填後五碼）';
-    } else {
-      // 情境A：送出時未填後五碼，視為未付款，時段保留24小時
-      var deadline = new Date(now.getTime() + 24 * 60 * 60 * 1000);
-      var deadlineStr = Utilities.formatDate(deadline, Session.getScriptTimeZone() || 'Asia/Taipei', 'yyyy/MM/dd HH:mm');
-      msg = '嗨 ' + body.name + '，我們已收到您的預約申請！\n\n' +
-        '✦ 預約項目：' + serviceDisplayNames + '\n' +
-        '✦ 預約時間：' + dateStr + ' ' + body.time + '\n' +
-        '✦ 保留期限：至 ' + deadlineStr + ' 止\n\n' +
-        '【定金匯款資訊】\n' +
-        '✦ 銀行：' + bankName + '\n' +
-        '✦ 帳號：' + bankAccount + '\n' +
-        '✦ 定金金額：' + totalDeposit + ' 元\n\n' +
-        '完成轉帳後，請直接回覆此訊息提供「帳號後五碼」，我們確認入帳後會立即為您正式保留時段✨';
-      notifyType = '送出預約通知（未填後五碼，開始24小時保留）';
-    }
-
-    var ok = sendLinePush_(body.lineUserId, msg);
-    logNotification_(bookingId, body.name, body.lineUserId, notifyType, ok, ok ? '' : '發送失敗');
-  }
-
-  return { success: true, bookingId: bookingId, totalDeposit: totalDeposit };
+  return { success: true, bookingId: id, totalDeposit: deposit, k: token_(id, 'c'), linked: !!body.lineUserId };
 }
 
-// ===================== 手動確認到帳 → 觸發LINE通知 =====================
-// 當你在「預約紀錄」表把某一列的「狀態」欄手動改成「已確認」時，
-// 這個簡易觸發器會自動發送LINE通知給客戶，並記錄確認到帳時間。
-// 注意：簡易觸發器 onEdit 不能發出外部網路請求需要的完整權限時，
-// 若無法自動觸發，請改用選單「Floralway工具 > 確認選取的預約」手動執行 confirmSelectedBooking()。
+// ===================== 客人之後補填：後五碼、陪購表單、行程邀請 =====================
 
-function onEdit(e) {
-  try {
-    var sh = e.range.getSheet();
-    if (sh.getName() !== SHEET_NAMES.BOOKINGS) return;
-
-    var header = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
-    var statusCol = header.indexOf('狀態') + 1;
-    if (e.range.getColumn() !== statusCol) return;
-
-    var newValue = e.range.getValue();
-    if (newValue !== '已確認') return;
-
-    var row = e.range.getRow();
-    confirmBookingRow_(sh, row, header);
-  } catch (err) {
-    Logger.log('onEdit 錯誤: ' + err);
-  }
+function clientBooking_(body) {
+  if (!checkToken_(body.b, 'c', body.k)) return { error: '連結不完整，請從 LINE 的提醒重新打開' };
+  return findBooking_(body.b) || { error: '找不到這筆預約' };
+}
+function getBooking_(id, k) {
+  var f = clientBooking_({ b: id, k: k });
+  if (f.error) return f;
+  var b = f.b, m = serviceMap_(), prep = null;
+  try { prep = b['陪購表單'] ? JSON.parse(b['陪購表單'].slice(b['陪購表單'].indexOf('{'))) : null; } catch (err) {}
+  return { booking: {
+    id: id, status: b['狀態'], name: b['姓名'], svc: b['服務項目'], svcName: serviceNames_(b['服務項目'], m), city: b['服務區域'],
+    date: normDate_(b['預約日期']), time: normTime_(b['預約時段']), min: duration_(b['服務項目'], m), deposit: Number(b['訂金金額'].replace(/,/g, '')) || 0,
+    fee: b['車馬費'], hasLast5: !!b['匯款後五碼'], sync: b['行程邀請Email'], prep: prep
+  } };
+}
+function saveLast5_(body) {
+  if (!/^\d{5}$/.test(body.last5 || '')) return { success: false, error: '要填五個數字喔' };
+  return withLock_(function () {
+    var f = clientBooking_(body);
+    if (f.error) return { success: false, error: f.error };
+    if (f.b['狀態'] === '已釋出') return { success: false, error: '保留時間已經過了，請直接在官方 LINE 跟我說' };
+    if (f.b['狀態'] === '已確認') return { success: true, done: true };
+    if (f.b['匯款後五碼'] === body.last5) return { success: true };
+    setCell_(f.sh, f.header, f.b._row, '匯款後五碼', "'" + body.last5);
+    setCell_(f.sh, f.header, f.b._row, '狀態', '待對帳');
+    SpreadsheetApp.flush();
+    f.b['匯款後五碼'] = body.last5;
+    try { notifyOwner_(f, serviceMap_()); } catch (err) { Logger.log(err); }
+    return { success: true };
+  });
+}
+function savePrep_(body) {
+  var p = body.prep || {}, s = function (x, n) { return String(x || '').slice(0, n); };
+  var arr = function (x) { return (Array.isArray(x) ? x : []).slice(0, 8).map(function (v) { return s(v, 20); }); };
+  var d = {}; Object.keys(p.d || {}).slice(0, 8).forEach(function (k) { var n = Math.min(20, Math.max(0, Number(p.d[k]) || 0)); if (n) d[s(k, 10)] = n; });
+  var c = { am: s(p.am, 10), a: s(p.a, 80), b: s(p.b, 300), c: arr(p.c), ct: s(p.ct, 80), d: d, dt: s(p.dt, 80), e: arr(p.e), et: s(p.et, 80), r: arr(p.r) };
+  var extra = (c.e.length > 1 ? c.r : c.e).map(function (v, i) { return (c.e.length > 1 ? (i + 1) + '. ' : '') + (v === '其他配件' && c.et ? c.et : v); }).join(' ');
+  var txt = ['預算：' + c.am + ' ' + c.a, '品牌：' + (c.b || '沒有特別偏好'), '目的：' + c.c.concat(c.ct || []).join('、'),
+    '品項：' + Object.keys(d).map(function (k) { return k + ' ' + d[k]; }).concat(c.dt || []).join('、'), '其他：' + (extra || '沒有')].join('\n');
+  return withLock_(function () {
+    var f = clientBooking_(body);
+    if (f.error) return { success: false, error: f.error };
+    setCell_(f.sh, f.header, f.b._row, '陪購表單', text_(txt.replace(/[{}]/g, ' ') + '\n\n（系統用）' + JSON.stringify(c), 4000));
+    return { success: true };
+  });
+}
+function saveSync_(body) {
+  var mail = String(body.email || '').trim();
+  if (mail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) return { success: false, error: 'Email 好像不完整，再看一下' };
+  return withLock_(function () {
+    var f = clientBooking_(body);
+    if (f.error) return { success: false, error: f.error };
+    setCell_(f.sh, f.header, f.b._row, '行程邀請Email', text_(mail, 80));
+    if (mail && f.b['狀態'] === '已確認' && f.b['行程邀請Email'] !== mail) {
+      f.b['行程邀請Email'] = mail;
+      SpreadsheetApp.flush();
+      finalizeEvent_(f, serviceMap_());
+    }
+    return { success: true };
+  });
 }
 
-/** 選單用：確認目前選取儲存格所在的那一列預約 */
-function confirmSelectedBooking() {
-  var sh = getSheet_(SHEET_NAMES.BOOKINGS);
-  var row = SpreadsheetApp.getActiveRange().getRow();
-  if (row === 1) {
-    SpreadsheetApp.getUi().alert('請選取資料列，而不是標題列');
+// ===================== 確認到帳 → 預約成立 =====================
+
+/** 行程改成正式；客人要同步行事曆的話，重建一筆並寄出邀請 */
+function finalizeEvent_(f, m) {
+  var b = f.b, name = b['姓名'], svc = serviceNames_(b['服務項目'], m), mail = b['行程邀請Email'], date = normDate_(b['預約日期']), time = normTime_(b['預約時段']);
+  if (!mail || !date || !time) {
+    eachEvent_(b['日曆事件ID'], function (ev, i) { if (i === 0) ev.setTitle(name + '－' + svc); });
     return;
   }
-  var header = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
-  confirmBookingRow_(sh, row, header);
-  SpreadsheetApp.getUi().alert('已確認並發送LINE通知');
+  var s = at_(date, time), ev = getCalendar_().createEvent('質穎形象顏究室®｜' + svc + '（' + name + '）', s, new Date(s.getTime() + duration_(b['服務項目'], m) * 6e4),
+    { location: b['服務區域'], guests: mail, sendInvites: true, description: '需要改期或有任何問題，請在官方 LINE @599orvei 跟我說。' });
+  var ids = String(b['日曆事件ID'] || '').split(' ').filter(String);
+  if (ids[0]) eachEvent_(ids[0], function (old) { old.deleteEvent(); });
+  ids[0] = ev.getId();
+  setCell_(f.sh, f.header, b._row, '日曆事件ID', ids.join(' '));
 }
 
-function confirmBookingRow_(sh, row, header) {
-  var idx = {};
-  header.forEach(function (h, i) { idx[h] = i; });
-  var values = sh.getRange(row, 1, 1, sh.getLastColumn()).getValues()[0];
-
-  var bookingId = values[idx['預約編號']];
-  var lineUserId = values[idx['LINE_userId']];
-  var name = values[idx['姓名']];
-  var serviceNames = values[idx['服務項目']];
-  var date = values[idx['預約日期']];
-  var time = values[idx['預約時段']];
-
-  // 狀態欄若還不是「已確認」就設定它（手動執行選單時用）
-  sh.getRange(row, idx['狀態'] + 1).setValue('已確認');
-  sh.getRange(row, idx['確認到帳時間'] + 1).setValue(new Date());
-  markCalendarEventConfirmed_(values[idx['日曆事件ID']], name, serviceNames);
-
-  if (lineUserId) {
-    var dateStr = formatDateValue_(date);
-    var region = values[idx['服務區域']];
-    var location = region && String(region).trim() ? region : '線上（Google Meet，會議連結將另行提供）';
-    var msg = '您好 ' + name + '，您的預約已確認！\n\n' +
-      '服務項目：' + serviceNames + '\n' +
-      '預約日期：' + dateStr + '\n' +
-      '預約時段：' + time + '\n' +
-      '地點：' + location + '\n\n' +
-      '是否要將此預約加入行事曆？\n' +
-      '(之後會提供加入 Google/Apple 行事曆的連結)';
-    sendLinePush_(lineUserId, msg);
-    logNotification_(bookingId, name, lineUserId, '預約確認通知', true, '');
-  }
+function confirmBooking_(id) {
+  return withLock_(function () {
+    var f = findBooking_(id), m = serviceMap_();
+    if (!f) return { error: '找不到這筆預約' };
+    if (f.b['提醒_成立已發送']) return { already: true, b: f.b };
+    if (f.b['狀態'] === '已釋出' && !String(f.b['日曆事件ID'] || '')) {
+      f.b['日曆事件ID'] = createHold_(f.b['姓名'], serviceNames_(f.b['服務項目'], m), normDate_(f.b['預約日期']), normTime_(f.b['預約時段']), f.b['服務區域'], duration_(f.b['服務項目'], m));
+      setCell_(f.sh, f.header, f.b._row, '日曆事件ID', f.b['日曆事件ID']);
+    }
+    if (f.b['狀態'] !== '已確認') setCell_(f.sh, f.header, f.b._row, '狀態', '已確認');
+    if (!f.b['確認到帳時間']) setCell_(f.sh, f.header, f.b._row, '確認到帳時間', new Date());
+    setCell_(f.sh, f.header, f.b._row, '提醒_成立已發送', new Date());
+    SpreadsheetApp.flush();
+    try { finalizeEvent_(f, m); } catch (err) { Logger.log('行程更新失敗：' + err); }
+    var sent = sendCard_(f.b, 'confirmed', m, '預約成立');
+    return { ok: true, sent: sent, b: f.b };
+  });
 }
 
-// ===================== 直接在「確認到帳時間」填日期 → 自動確認並回覆客戶 =====================
-// 用途：你收到客戶用LINE回報的「匯款後五碼」、對完帳之後，
-// 直接在「預約紀錄」分頁那一列的「確認到帳時間」欄位填入到帳日期，
-// 這個安裝式觸發器會自動：
-// 1) 把狀態改成「已確認」（如果還不是的話）
-// 2) 用LINE回覆客戶：已完成預約、預約日期、服務項目、地點
-//
-// 設定方式（部署時只需設定一次）：
-// 1. 開啟這個 Apps Script 專案 → 左側「觸發條件」（鬧鐘圖示）→ 右下角「新增觸發條件」
-// 2. 執行的函式：onDepositTimeEdit
-// 3. 事件來源：來自試算表
-// 4. 事件類型：編輯時
-// 5. 儲存
-// （簡易觸發器 onEdit 沒有權限呼叫LINE API，所以要另外用這個安裝式觸發器；
-//   跟最上面的 onEdit 是分開的兩個函式，不會互相干擾）
-
+/** 安裝式觸發條件（編輯文件時）：在試算表填「確認到帳時間」，或把狀態改成「已確認」 */
 function onDepositTimeEdit(e) {
   try {
-    var sh = e.range.getSheet();
-    if (sh.getName() !== SHEET_NAMES.BOOKINGS) return;
-
-    var header = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
-    var idx = {};
-    header.forEach(function (h, i) { idx[h] = i; });
-
-    var depositCol = idx['確認到帳時間'] + 1;
-    if (e.range.getColumn() !== depositCol) return;
-
-    var newValue = e.range.getValue();
-    if (!newValue) return;
-
-    var row = e.range.getRow();
-    if (row === 1) return;
-
-    var values = sh.getRange(row, 1, 1, sh.getLastColumn()).getValues()[0];
-    var bookingId = values[idx['預約編號']];
-    var lineUserId = values[idx['LINE_userId']];
-    var name = values[idx['姓名']];
-    var serviceNames = values[idx['服務項目']];
-    var date = values[idx['預約日期']];
-    var time = values[idx['預約時段']];
-    var region = values[idx['服務區域']];
-
-    if (values[idx['狀態']] !== '已確認') {
-      sh.getRange(row, idx['狀態'] + 1).setValue('已確認');
-    }
-    markCalendarEventConfirmed_(values[idx['日曆事件ID']], name, serviceNames);
-
-    if (lineUserId) {
-      var dateStr = formatDateValue_(date);
-      var location = region && String(region).trim() ? region : '線上（Google Meet，會議連結將另行提供）';
-      var msg = '您好 ' + name + '，已收到您的訂金，預約完成！\n\n' +
-        '服務項目：' + serviceNames + '\n' +
-        '預約日期：' + dateStr + '\n' +
-        '預約時段：' + time + '\n' +
-        '地點：' + location + '\n\n' +
-        '期待與您見面，如有任何問題歡迎透過LINE與我們聯繫。';
-      sendLinePush_(lineUserId, msg);
-      logNotification_(bookingId, name, lineUserId, '到帳確認通知（填寫確認到帳時間觸發）', true, '');
-    } else {
-      logNotification_(bookingId, name, '', '到帳確認通知（未綁定LINE，未發送）', false, '客戶未綁定LINE');
-    }
-  } catch (err) {
-    Logger.log('onDepositTimeEdit 錯誤: ' + err);
-  }
+    var sh = e.range.getSheet(), row = e.range.getRow();
+    if (sh.getName() !== SHEET_NAMES.BOOKINGS || row === 1) return;
+    var header = sh.getRange(1, 1, 1, sh.getLastColumn()).getDisplayValues()[0], col = header[e.range.getColumn() - 1], v = e.range.getDisplayValue();
+    if ((col === '確認到帳時間' && v) || (col === '狀態' && v === '已確認')) confirmBooking_(sh.getRange(row, header.indexOf('預約編號') + 1).getDisplayValue());
+  } catch (err) { Logger.log('onDepositTimeEdit：' + err); }
+}
+function confirmSelectedBooking() {
+  var ui = SpreadsheetApp.getUi(), row = SpreadsheetApp.getActiveRange().getRow(), sh = getSheet_(SHEET_NAMES.BOOKINGS);
+  if (row === 1 || SpreadsheetApp.getActiveSheet().getName() !== SHEET_NAMES.BOOKINGS) { ui.alert('請先在「預約紀錄」選取一筆預約'); return; }
+  var t = readTable_(sh).rows[row - 2], r = t && confirmBooking_(t['預約編號']);
+  ui.alert(!r || r.error ? '找不到這筆預約' : r.already ? '這筆之前已經確認過了' : r.sent ? '已確認，LINE 通知已送出' : '已確認，但客人沒有綁定 LINE，請自行聯絡');
 }
 
-// ===================== 訂金保留與自動釋出（2026-09-17 起） =====================
-// 訂金 > 0 且送出時「未填後五碼」的預約，送出當下已經發送過第1則通知（見 submitBooking_），
-// 接下來由這個函式接手處理：
-//   ✦ 滿12小時，且「提醒_保留中已發送」還是空的 → 發送第2則「保留中」提醒
-//     （若這個時間點落在晚上11點～隔天上午9點之間，會延後到隔天上午9點後才發送，避免半夜打擾客戶）
-//   ✦ 滿24小時 → 不論有沒有綁定LINE，都會：
-//       1) 刪除日曆上的保留事件（真正把時段空出來給其他人預約）
-//       2) 狀態改成「已釋出」
-//       3) 有綁定LINE的話，發送第3則「已釋出」通知
-// 規則：
-//   1) 訂金金額 > 0 才進入這套流程（0元訂金，例如單選線上預諮詢，不受影響）
-//   2) 還沒有「確認到帳時間」、狀態也還不是「已釋出」
-//   3) 有綁定LINE才會推播對應的提醒/通知訊息（但「釋出時段」這個動作本身不受此限）
-//
-// 這個函式要設定「每小時一次」的定時觸發條件才會自動執行，設定方式：
-// 在 Apps Script 選單「Floralway工具 > 設定每小時保留/催款/釋出檢查觸發條件（只需執行一次）」
+// ===================== Evelyn 的對帳頁（從 LINE 卡片打開） =====================
+
+function ownerPage_(id, k, what) {
+  var f = null;
+  try { f = checkToken_(id, 'o', k) ? findBooking_(id) : null; } catch (err) {}
+  var esc = function (s) { return String(s || '').replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); };
+  var body;
+  if (!f) body = '<h1>連結不完整</h1><p>請從 LINE 的對帳通知重新打開</p>';
+  else {
+    var b = f.b, m = serviceMap_();
+    body = '<h1>' + esc(b['姓名']) + ' 的訂金</h1><dl>' + [['後五碼', b['匯款後五碼']], ['訂金', '$' + b['訂金金額']], ['服務', serviceNames_(b['服務項目'], m)], ['日期', showDate_(b['預約日期'])], ['時間', normTime_(b['預約時段'])], ['目前狀態', b['狀態']]]
+      .map(function (r) { return '<div><dt>' + r[0] + '</dt><dd>' + esc(r[1]) + '</dd></div>'; }).join('') + '</dl><div id="a">' +
+      (b['提醒_成立已發送'] ? '<p>這筆已經確認過了</p>' : (what === 'no' ? '<button class="p" onclick="go(\'no\')">還沒收到，先繼續保留</button><button onclick="go(\'paid\')">已到帳</button>' : '<button class="p" onclick="go(\'paid\')">確認已到帳</button><button onclick="go(\'no\')">還沒收到</button>')) + '</div>';
+  }
+  return HtmlService.createHtmlOutput('<style>body{margin:0;background:#f6e3d3;color:#4a3329;font:18px/1.6 "PingFang TC","Noto Sans TC",sans-serif}main{max-width:440px;margin:0 auto;padding:28px 18px}section{background:#fffaf4;border:2px solid #6b4433;border-radius:26px;padding:22px}h1{font-size:25px;margin:0 0 12px}dl{margin:0}dl div{display:grid;grid-template-columns:5em 1fr;padding:8px 0;border-bottom:1px solid #f0ddcd}dt{color:#7a6053}dd{margin:0}button{display:block;width:100%;min-height:56px;margin-top:14px;border:2px solid #6b4433;border-radius:28px;background:#fff;color:#3a241b;font:inherit}.p{background:#ee7948}#a p{margin:16px 0 0}</style><main><section>' + body +
+    '</section></main><script>function go(w){var a=document.getElementById("a");a.innerHTML="<p>處理中…</p>";google.script.run.withSuccessHandler(function(t){a.innerHTML="";var p=document.createElement("p");p.textContent=t;a.appendChild(p)}).withFailureHandler(function(){a.innerHTML="<p>沒有成功，請重新打開再試一次</p>"}).ownerAction(' + JSON.stringify(String(id || '').replace(/[^A-Za-z0-9]/g, '')) + ',' + JSON.stringify(String(k || '').replace(/[^\w-]/g, '')) + ',w)}</script>')
+    .setTitle('對帳').addMetaTag('viewport', 'width=device-width,initial-scale=1');
+}
+/** 給對帳頁呼叫；沒有正確的安全碼不會執行 */
+function ownerAction(id, k, what) {
+  if (!checkToken_(id, 'o', k)) return '連結不完整，請從 LINE 重新打開';
+  if (what === 'paid') {
+    var r = confirmBooking_(id);
+    return r.error ? r.error : r.already ? '這筆之前已經確認過了' : r.sent ? '好了，預約成立的通知已經傳給客人' : '已確認。客人沒有綁定 LINE，記得自己跟他說一聲';
+  }
+  var f = findBooking_(id);
+  if (f) setCell_(f.sh, f.header, f.b._row, '狀態', '待對帳（未入帳）');
+  return '好，時段會繼續保留，不會自動釋出。需要的話再聯絡客人';
+}
+
+// ===================== 每小時檢查：保留、釋出、行前提醒 =====================
 
 function processReservationHolds() {
-  var sh = getSheet_(SHEET_NAMES.BOOKINGS);
-  var values = sh.getDataRange().getValues();
-  var header = values[0];
-  var idx = {};
-  header.forEach(function (h, i) { idx[h] = i; });
+  var sh = getSheet_(SHEET_NAMES.BOOKINGS), t = readTable_(sh), m = serviceMap_(), now = new Date();
+  var fill = t.header.indexOf('填單時間'), notified = t.header.indexOf('提醒_對帳已通知'), raw = sh.getDataRange().getValues();
+  var hour = Number(Utilities.formatDate(now, TZ, 'H')), day = hour >= 9 && hour < 21;
+  t.rows.forEach(function (b) {
+    try {
+      var st = b['狀態'], f = { sh: sh, header: t.header, b: b };
+      if (!b['預約編號'] || !(Number(b['訂金金額'].replace(/,/g, '')) > 0) || st === '已釋出' || st === '已取消') return;
+      var date = normDate_(b['預約日期']), left = date ? daysFromToday_(date) : -1;
 
-  var servicesData = getActiveServices_().services;
-  var serviceNameMap = {};
-  servicesData.forEach(function (s) { serviceNameMap[s.code] = s.name; });
-
-  var bankName = getScriptProp_('PAYMENT_BANK_NAME') || '';
-  var bankAccount = getScriptProp_('PAYMENT_BANK_ACCOUNT') || '';
-  var tz = Session.getScriptTimeZone() || 'Asia/Taipei';
-  var now = new Date();
-  var currentHour = Number(Utilities.formatDate(now, tz, 'H'));
-  var isNight = (currentHour >= 23 || currentHour < 9); // 晚上11點～隔天上午9點前，暫緩發送第2則提醒
-  var TWELVE_HOURS_MS = 12 * 60 * 60 * 1000;
-  var TWENTYFOUR_HOURS_MS = 24 * 60 * 60 * 1000;
-
-  for (var r = 1; r < values.length; r++) {
-    var row = values[r];
-    var bookingId = row[idx['預約編號']];
-    if (!bookingId) continue;
-
-    var deposit = Number(row[idx['訂金金額']]) || 0;
-    if (deposit <= 0) continue; // $0訂金不進入保留/催款/釋出流程
-
-    if (row[idx['確認到帳時間']]) continue; // 已確認到帳，不用再處理
-    if (row[idx['狀態']] === '已釋出') continue; // 已經釋出過，不重複處理
-
-    var fillTime = row[idx['填單時間']];
-    if (!(fillTime instanceof Date)) continue;
-    var elapsedMs = now.getTime() - fillTime.getTime();
-
-    var lineUserId = row[idx['LINE_userId']];
-    var name = row[idx['姓名']];
-    var serviceCodes = row[idx['服務項目']];
-    var serviceDisplayNames = String(serviceCodes || '').split('、').map(function (code) {
-      return serviceNameMap[code] || code;
-    }).join('、');
-    var eventId = row[idx['日曆事件ID']];
-
-    if (elapsedMs >= TWENTYFOUR_HOURS_MS) {
-      // ---- 滿24小時，未收到款項：釋出時段 ----
-      deleteHoldEvent_(eventId);
-      sh.getRange(r + 1, idx['狀態'] + 1).setValue('已釋出');
-      sh.getRange(r + 1, idx['日曆事件ID'] + 1).setValue('');
-
-      if (lineUserId) {
-        var msg3 = name + ' 您好，由於預約保留期限已到，目前尚未收到您的款項，系統已先釋出該諮詢時段。\n\n' +
-          '若後續仍想安排諮詢，歡迎隨時點擊下方選單重新挑選合適的時段，謝謝您！';
-        var ok3 = sendLinePush_(lineUserId, msg3);
-        logNotification_(bookingId, name, lineUserId, '保留逾時釋出通知', ok3, ok3 ? '' : '發送失敗');
-      } else {
-        logNotification_(bookingId, name, '', '保留逾時釋出（未綁定LINE，未發送通知）', false, '客戶未綁定LINE');
+      if (st === '已確認' || b['確認到帳時間']) {               // 行前 7 天、3 天
+        if (!day || left < 1) return;
+        if (left <= 3 && !b['提醒_行前3天']) {
+          setCell_(sh, t.header, b._row, '提醒_行前3天', now);
+          if (left === 3) sendCard_(b, 'day3', m, '行前 3 天提醒');
+        } else if (left > 3 && left <= 7 && !b['提醒_行前7天']) {
+          setCell_(sh, t.header, b._row, '提醒_行前7天', now);
+          if (left === 7) sendCard_(b, 'day7', m, '行前 7 天提醒');
+        }
+        return;
       }
-      continue;
-    }
-
-    if (elapsedMs >= TWELVE_HOURS_MS && !row[idx['提醒_保留中已發送']] && !isNight && lineUserId) {
-      // ---- 滿12小時：發送「保留中」提醒（避開半夜） ----
-      var deadline = new Date(fillTime.getTime() + TWENTYFOUR_HOURS_MS);
-      var deadlineStr = Utilities.formatDate(deadline, tz, 'yyyy/MM/dd HH:mm');
-      var dateStr = formatDateValue_(row[idx['預約日期']]);
-      var time = row[idx['預約時段']];
-
-      var msg2 = '哈囉 ' + name + '，貼心提醒您～\n\n' +
-        '您的諮詢時段目前保留中，保留將於 ' + deadlineStr + ' 截止喔！\n\n' +
-        '✦ 預約項目：' + serviceDisplayNames + '\n' +
-        '✦ 預約時間：' + dateStr + ' ' + time + '\n\n' +
-        '【定金匯款資訊】\n' +
-        '✦ 銀行：' + bankName + '\n' +
-        '✦ 帳號：' + bankAccount + '\n' +
-        '✦ 定金金額：' + deposit + ' 元\n\n' +
-        '若手邊忙碌，記得抽空完成轉帳並回傳後五碼，期待與您見面！';
-
-      var ok2 = sendLinePush_(lineUserId, msg2);
-      if (ok2) {
-        sh.getRange(r + 1, idx['提醒_保留中已發送'] + 1).setValue(now);
+      if (b['匯款後五碼']) {                                    // 已填後五碼：不釋出，隔天再提醒 Evelyn 一次
+        var n = notified > -1 ? raw[b._row - 1][notified] : '';
+        if (day && !b['提醒_未完成2'] && st !== '待對帳（未入帳）' && n instanceof Date && ymd_(n) !== ymd_(now)) {
+          setCell_(sh, t.header, b._row, '提醒_未完成2', now);
+          notifyOwner_(f, m, true);
+        }
+        return;
       }
-      logNotification_(bookingId, name, lineUserId, '保留中提醒（滿12小時）', ok2, ok2 ? '' : '發送失敗');
-    }
-  }
-}
-
-/** 選單用：設定每小時自動檢查保留/催款/釋出的時間觸發條件（只需執行一次）
- *  注意：這個函式故意不加結尾底線，因為 Apps Script 編輯器的「執行函式」
- *  下拉選單會自動隱藏名稱結尾是底線的函式（視為私有輔助函式），
- *  這個函式需要讓 Evelyn 手動執行一次，所以特意保留可被選取。
- */
-function setupReservationHoldTrigger() {
-  var triggers = ScriptApp.getProjectTriggers();
-  triggers.forEach(function (t) {
-    var fn = t.getHandlerFunction();
-    if (fn === 'processReservationHolds' || fn === 'sendUnpaidReminders') {
-      ScriptApp.deleteTrigger(t);
-    }
+      var filled = raw[b._row - 1][fill];
+      if (!(filled instanceof Date)) return;
+      var hrs = (now - filled) / 36e5;
+      if (hrs >= HOLD_HOURS) withLock_(function () {
+        var f2 = findBooking_(b['預約編號']);                   // 重新讀一次，避免客人剛好在這時填後五碼
+        if (!f2 || f2.b['匯款後五碼'] || f2.b['狀態'] === '已確認') return;
+        eachEvent_(f2.b['日曆事件ID'], function (ev) { ev.deleteEvent(); });
+        setCell_(sh, f2.header, f2.b._row, '狀態', '已釋出');
+        setCell_(sh, f2.header, f2.b._row, '日曆事件ID', '');
+        sendCard_(f2.b, 'released', m, '保留到期，時段釋出');
+      });
+      else if (hrs >= 12 && day && !b['提醒_保留中已發送']) {
+        setCell_(sh, t.header, b._row, '提醒_保留中已發送', now);
+        b._deadline = new Date(filled.getTime() + HOLD_HOURS * 36e5);
+        sendCard_(b, 'holding', m, '保留中提醒（滿 12 小時）');
+      }
+    } catch (err) { Logger.log(b['預約編號'] + '：' + err); }
   });
-  ScriptApp.newTrigger('processReservationHolds')
-    .timeBased()
-    .everyHours(1)
-    .create();
-  SpreadsheetApp.getUi().alert('已設定：每小時自動檢查一次保留中/需催款/需釋出的預約');
+}
+function setupReservationHoldTrigger() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'processReservationHolds') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('processReservationHolds').timeBased().everyHours(1).create();
 }
 
-function formatDateValue_(dateValue) {
-  if (dateValue instanceof Date) {
-    return Utilities.formatDate(dateValue, Session.getScriptTimeZone() || 'Asia/Taipei', 'yyyy/MM/dd');
-  }
-  return String(dateValue);
-}
+// ===================== LINE 卡片 =====================
 
-// ===================== LINE Messaging API =====================
-
-function sendLinePush_(userId, text) {
-  var token = getScriptProp_('LINE_CHANNEL_ACCESS_TOKEN');
-  if (!token) {
-    Logger.log('尚未設定 LINE_CHANNEL_ACCESS_TOKEN，無法發送LINE訊息');
-    return false;
-  }
-  var url = 'https://api.line.me/v2/bot/message/push';
-  var payload = {
-    to: userId,
-    messages: [{ type: 'text', text: text }]
-  };
-  var options = {
-    method: 'post',
-    contentType: 'application/json',
-    headers: { Authorization: 'Bearer ' + token },
-    payload: JSON.stringify(payload),
-    muteHttpExceptions: true
-  };
-  var resp = UrlFetchApp.fetch(url, options);
-  var ok = resp.getResponseCode() === 200;
-  if (!ok) Logger.log('LINE推播失敗: ' + resp.getContentText());
+function sendCard_(b, type, m, label) {
+  var to = b['LINE_userId'], ok = false, err = '客戶未綁定LINE';
+  if (to) { ok = push_(to, card_(b, type, m)); err = ok ? '' : '發送失敗'; }
+  logNotification_(b['預約編號'], b['姓名'], to, label, ok, err);
   return ok;
 }
-
-function logNotification_(bookingId, name, lineUserId, type, success, errorMsg) {
-  var sh = getSheet_(SHEET_NAMES.NOTIFICATIONS);
-  sh.appendRow([new Date(), bookingId, name, lineUserId, type, new Date(), success, errorMsg || '']);
+function notifyOwner_(f, m, again) {
+  var to = prop_('OWNER_LINE_ID'), ok = to ? push_(to, card_(f.b, 'owner', m)) : false;
+  if (!again) setCell_(f.sh, f.header, f.b._row, '提醒_對帳已通知', new Date());
+  logNotification_(f.b['預約編號'], f.b['姓名'], to, again ? '通知 Evelyn 對帳（第 2 次）' : '通知 Evelyn 對帳', ok, ok ? '' : '發送失敗');
 }
 
-// ===================== 自訂選單 =====================
+function card_(b, type, m) {
+  var id = b['預約編號'], name = b['姓名'], svc = serviceNames_(b['服務項目'], m), min = duration_(b['服務項目'], m);
+  var date = showDate_(b['預約日期']), time = showTime_(b['預約時段'], min), t0 = normTime_(b['預約時段']), dep = '$' + Number(String(b['訂金金額']).replace(/,/g, '')).toLocaleString('en-US');
+  var base = [['服務', svc], ['日期', date], ['時間', time], ['地點', b['服務區域']]];
+  var short = date.replace(/ /g, '') + ' ' + t0 + ' ' + svc;
+  var deadline = Utilities.formatDate(b._deadline || new Date(Date.now() + HOLD_HOURS * 36e5), TZ, 'M/d HH:mm');
+  var bank = [['銀行', prop_('PAYMENT_BANK_NAME')], ['帳號', prop_('PAYMENT_BANK_ACCOUNT')]];
+  var reply = function (label, text) { return { type: 'message', label: label, text: text }; };
+  var link = function (label, uri) { return { type: 'uri', label: label, uri: uri }; };
+  var pay = link('填帳號後五碼', manageUrl_(id));
+  var owner = function (w) { return API_URL + '?action=owner&b=' + id + '&k=' + token_(id, 'o') + '&do=' + w; };
+  var C = {
+    received: { img: 1, alt: '收到你的預約了', p: name + '，時段先幫你留著\n完成訂金就正式成立', rows: base.concat([['訂金', dep], ['保留到', deadline]]), box: bank, btn: [pay] },
+    holding: { img: 2, alt: '時段還幫你留著', p: name + '，保留時間快到了\n手邊忙完記得完成訂金喔', rows: base.concat([['訂金', dep], ['保留到', deadline]]), box: bank, btn: [pay] },
+    confirmed: { img: 3, alt: '預約成立，到時見', p: name + '，訂金收到了，這個時段是你的了', rows: base.concat([['訂金', dep + ' 已收到']]), btn: [link('加入行事曆', calendarLink_(b, svc, min))] },
+    day7: { img: 4, alt: '再 7 天就見面了', p: name + '，先提醒你一下，把這天留給自己', rows: base, btn: [reply('已留下', '已留下：' + short), reply('要改期', '我想改期：' + short)] },
+    day3: { img: 5, alt: '再 3 天就見面了', p: name + '，再確認一次時間和地點\n期待見到你', rows: base, btn: [reply('期待見面', '期待見面：' + short), reply('要改期', '我想改期：' + short)] },
+    released: { img: 6, alt: '時段先釋出了，再約喔', p: name + '，保留時間到了，時段先釋出囉\n想約的時候隨時回來', rows: [['服務', svc], ['原本時間', date + t0]], btn: [link('重新挑時段', PAGE_URL)] },
+    owner: { img: 7, alt: name + ' 填了後五碼，等你對帳', p: name + '填了後五碼，時段先鎖住\n你確認前不會自動釋出', rows: [['後五碼', b['匯款後五碼']], ['訂金', dep], ['客人', name], ['服務', svc], ['時間', date + t0]].concat(b['服務項目'] === 'SHOPPING' ? [['陪購表單', b['陪購表單'] ? '已填' : '還沒填']] : []), btn: [link('已到帳', owner('paid')), link('還沒收到', owner('no'))] }
+  }[type];
+  if (type === 'day7' && b['服務項目'] === 'SHOPPING' && !b['陪購表單']) { C.p += '\n陪購表單還沒填，填好我才能先幫你挑'; C.btn[0] = link('填陪購表單', manageUrl_(id)); }
+  var ink = '#4A3329', soft = '#7A6053';
+  var line = function (r, small) {
+    return { type: 'box', layout: 'baseline', spacing: 'md', contents: [
+      { type: 'text', text: r[0], size: 'sm', color: soft, flex: 3 }, { type: 'text', text: String(r[1] || '—'), size: small ? 'sm' : 'md', color: ink, flex: 7, wrap: true }] };
+  };
+  var body = [{ type: 'text', text: C.p, wrap: true, size: 'md', color: ink }, { type: 'separator', color: '#F0DDCD', margin: 'lg' },
+    { type: 'box', layout: 'vertical', spacing: 'md', margin: 'lg', contents: C.rows.map(function (r) { return line(r); }) }];
+  if (C.box && C.box[1][1]) body.push({ type: 'box', layout: 'vertical', spacing: 'sm', margin: 'lg', backgroundColor: '#FDEEE0', cornerRadius: '10px', paddingAll: '12px', contents: C.box.map(function (r) { return line(r, true); }) });
+  var btns = C.btn.map(function (a, i) {
+    return { type: 'box', layout: 'vertical', action: a, backgroundColor: i ? '#FFFFFF' : '#EE7948', borderColor: i ? '#6B4433' : '#EE7948', borderWidth: '1px', cornerRadius: '12px', paddingAll: '12px',
+      contents: [{ type: 'text', text: a.label, align: 'center', size: 'md', weight: 'bold', color: '#3A241B' }] };
+  });
+  return { type: 'flex', altText: C.alt, contents: { type: 'bubble',
+    hero: { type: 'image', url: IMG_URL + C.img + '.png' + IMG_VER, size: 'full', aspectRatio: '20:13', aspectMode: 'cover' },
+    body: { type: 'box', layout: 'vertical', backgroundColor: '#FFFAF4', paddingAll: '18px', contents: body },
+    footer: { type: 'box', layout: 'horizontal', spacing: 'md', backgroundColor: '#FFFAF4', paddingAll: '18px', paddingTop: '4px', contents: btns } } };
+}
+function calendarLink_(b, svc, min) {
+  var s = at_(normDate_(b['預約日期']), normTime_(b['預約時段'])), z = function (d) { return Utilities.formatDate(d, 'GMT', "yyyyMMdd'T'HHmmss'Z'"); };
+  return 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent('質穎形象顏究室®｜' + svc) + '&dates=' + z(s) + '/' + z(new Date(s.getTime() + min * 6e4)) + '&location=' + encodeURIComponent(b['服務區域']);
+}
+function push_(to, message) {
+  var token = prop_('LINE_CHANNEL_ACCESS_TOKEN');
+  if (!token) { Logger.log('尚未設定 LINE_CHANNEL_ACCESS_TOKEN'); return false; }
+  var r = UrlFetchApp.fetch('https://api.line.me/v2/bot/message/push', { method: 'post', contentType: 'application/json', headers: { Authorization: 'Bearer ' + token }, payload: JSON.stringify({ to: to, messages: [message] }), muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) { Logger.log('LINE 推播失敗：' + r.getContentText()); return false; }
+  return true;
+}
+function logNotification_(id, name, to, type, ok, err) {
+  getSheet_(SHEET_NAMES.NOTIFICATIONS).appendRow([new Date(), id, text_(name), to, type, new Date(), ok, err || '']);
+}
+
+/** 測試用：把 7 張卡片傳給 Evelyn 自己（會用掉 2 則訊息額度），不會寫進預約紀錄 */
+function sendTestCardsToOwner() {
+  var m = serviceMap_(), d = ymd_(new Date(Date.now() + 7 * 864e5));
+  var b = { '預約編號': 'TEST', '姓名': '小花', '服務項目': 'FULL3', '服務區域': '台中', '預約日期': d, '預約時段': '13:30', '訂金金額': '6800', '匯款後五碼': '12345' };
+  var all = ['received', 'holding', 'confirmed', 'day7', 'day3', 'released', 'owner'].map(function (t) { return card_(b, t, m).contents; });
+  Logger.log(push_(prop_('OWNER_LINE_ID'), { type: 'flex', altText: '預約提醒卡測試', contents: { type: 'carousel', contents: all } }) ? '已送出' : '失敗');
+}
 
 function onOpen() {
-  SpreadsheetApp.getUi()
-    .createMenu('Floralway工具')
-    .addItem('確認選取的預約（發送LINE通知）', 'confirmSelectedBooking')
-    .addItem('設定每小時保留/催款/釋出檢查觸發條件（只需執行一次）', 'setupReservationHoldTrigger')
-    .addToUi();
+  SpreadsheetApp.getUi().createMenu('Floralway工具').addItem('確認選取的預約（發送LINE通知）', 'confirmSelectedBooking').addToUi();
 }
