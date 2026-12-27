@@ -369,12 +369,20 @@ function savePrep_(body) {
   var d = {}; Object.keys(p.d || {}).slice(0, 8).forEach(function (k) { var n = Math.min(20, Math.max(0, Number(p.d[k]) || 0)); if (n) d[s(k, 10)] = n; });
   var c = { am: s(p.am, 10), a: s(p.a, 80), b: s(p.b, 300), c: arr(p.c), ct: s(p.ct, 80), d: d, dt: s(p.dt, 80), e: arr(p.e), et: s(p.et, 80), r: arr(p.r) };
   var extra = (c.e.length > 1 ? c.r : c.e).map(function (v, i) { return (c.e.length > 1 ? (i + 1) + '. ' : '') + (v === '其他配件' && c.et ? c.et : v); }).join(' ');
-  var txt = ['預算：' + c.am + ' ' + c.a, '品牌：' + (c.b || '沒有特別偏好'), '目的：' + c.c.concat(c.ct || []).join('、'),
-    '品項：' + Object.keys(d).map(function (k) { return k + ' ' + d[k]; }).concat(c.dt || []).join('、'), '其他：' + (extra || '沒有')].join('\n');
+  var rows = [['預算', c.am + ' ' + c.a], ['品牌', c.b || '沒有特別偏好'], ['目的', c.c.concat(c.ct || []).join('、')],
+    ['品項', Object.keys(d).map(function (k) { return k + ' ' + d[k] + (k === '完整穿搭' ? ' 套' : ' 件'); }).concat(c.dt || []).join('、')], ['其他', extra || '沒有']];
+  var txt = rows.map(function (r) { return r.join('：'); }).join('\n');
   return withLock_(function () {
     var f = clientBooking_(body);
     if (f.error) return { success: false, error: f.error };
-    setCell_(f.sh, f.header, f.b._row, '陪購表單', text_(txt.replace(/[{}]/g, ' ') + '\n\n（系統用）' + JSON.stringify(c), 4000));
+    var old = f.b['陪購表單'], cell = txt.replace(/[{}]/g, ' ') + '\n\n（系統用）' + JSON.stringify(c);
+    if (old === cell) return { success: true };                 // 內容沒變就不重複通知
+    setCell_(f.sh, f.header, f.b._row, '陪購表單', text_(cell, 4000));
+    try {
+      f.b._prep = rows;
+      var to = prop_('OWNER_LINE_ID'), ok = to ? push_(to, card_(f.b, old ? 'prepEdit' : 'prep', serviceMap_())) : false;
+      logNotification_(f.b['預約編號'], f.b['姓名'], to, old ? '通知 Evelyn 陪購表單（更新）' : '通知 Evelyn 陪購表單', ok, ok ? '' : '發送失敗');
+    } catch (err) { Logger.log('陪購表單通知：' + err); }
     return { success: true };
   });
 }
@@ -564,7 +572,12 @@ function card_(b, type, m) {
     day3: { img: 5, alt: '再 3 天就見面了', p: name + '，再確認一次時間和地點\n期待見到你', rows: base, btn: [reply('期待見面', '期待見面：' + short), reply('要改期', '我想改期：' + short)] },
     released: { img: 6, alt: '時段先釋出了，再約喔', p: name + '，保留時間到了，時段先釋出囉\n想約的時候隨時回來', rows: [['服務', svc], ['原本時間', date + t0]], btn: [link('重新挑時段', PAGE_URL)] },
     owner: { img: 7, alt: name + ' 填了後五碼，等你對帳', p: name + '填了後五碼，時段先鎖住\n你確認前不會自動釋出', rows: [['後五碼', b['匯款後五碼']], ['訂金', dep], ['客人', name], ['服務', svc], ['時間', date + t0]].concat(b['服務項目'] === 'SHOPPING' ? [['陪購表單', b['陪購表單'] ? '已填' : '還沒填']] : []), btn: [link('已到帳', owner('paid')), link('還沒收到', owner('no'))] }
-  }[type];
+  };
+  var prep = [['客人', name], ['時間', date + t0], ['地點', b['服務區域']]].concat(b._prep || []), sheet = [link('打開試算表', getSS_().getUrl())];
+  C.prep = { img: 8, alt: name + ' 的陪購表單填好了', p: name + '填好陪購表單了', rows: prep, btn: sheet };
+  C.prepEdit = { img: 9, alt: '更新：' + name + ' 改了陪購表單', p: '更新：' + name + '改了陪購表單\n以這張為準', rows: prep, btn: sheet };
+  C = C[type];
+  if (type === 'confirmed' && b['服務項目'] === 'SHOPPING') C.btn.push(link(b['陪購表單'] ? '看陪購表單' : '填陪購表單', manageUrl_(id)));
   if (type === 'day7' && b['服務項目'] === 'SHOPPING' && !b['陪購表單']) { C.p += '\n陪購表單還沒填，填好我才能先幫你挑'; C.btn[0] = link('填陪購表單', manageUrl_(id)); }
   var ink = '#4A3329', soft = '#7A6053';
   var line = function (r, small) {
