@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>質穎線上預約</title>
+<meta name="claude:search" content="柔和手繪插畫風的線上預約流程，一頁只問一題：Q 版的 Evelyn 站在奶茶色的穿搭工作室裡提問，客人點選服務、城市、日期和時間，每答一題，八瓣花就多亮幾片花瓣，最後開滿並拿到一張預約券。也可以叫對話式預約表單、一頁一題預約系統、booking form。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Huninn&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--wall:#f6e3d3;--card:#fffaf4;--or:#ee7948;--or2:#ad4a1f;--ink:#4a3329;--line:#6b4433;--tan:#e6cdb8;--soft:#7a6053;--tint:#fdeee0;--tx:'Huninn','jf-openhuninn','PingFang TC','Noto Sans TC',sans-serif}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;min-height:100vh;background:var(--wall);color:var(--ink);font:17px/1.6 var(--tx);overflow-x:clip}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer}
+h1,h2,p{margin:0}h1,h2,b{font-weight:400}em{font-style:normal}
+:focus-visible{outline:3px solid var(--or);outline-offset:3px}h2:focus{outline:0}
+@keyframes hi{0%{transform:translateX(-50%) translateY(8px);opacity:.2}60%{transform:translateX(-50%) translateY(-4px)}}
+@keyframes sway{0%,100%{transform:rotate(-2deg)}50%{transform:rotate(2deg)}}
+@keyframes grow{40%{transform:scale(1.08)}}
+@keyframes rise{from{transform:translateY(12px);opacity:0}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+main{max-width:560px;margin:0 auto;padding-bottom:36px}
+.top{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;min-height:52px;padding:4px 14px;font-size:15px}
+.top b{font-size:18px}#count{text-align:right;color:var(--soft)}
+#back{justify-self:start;background:none;border:0;min-height:44px;padding:0 8px 0 0}#back[hidden]{display:block;visibility:hidden}
+.scene{position:relative;height:216px;overflow:hidden}
+.room{position:absolute;inset:0;width:100%;height:100%}
+#eve{position:absolute;left:50%;bottom:10px;height:192px;width:auto;transform:translateX(-50%)}#eve.hi{animation:hi .4s}
+.plant{position:absolute;right:4%;bottom:14px;width:88px;transform-origin:50% 100%;animation:sway 5s ease-in-out infinite}.plant svg{display:block;width:100%;transform-origin:50% 100%}.plant.up svg{animation:grow .5s}
+.paper{background:var(--card);border:2.5px solid var(--line);border-radius:30px;margin:0 12px;position:relative}
+.paper::before{content:"";position:absolute;top:-13px;left:50%;width:22px;height:22px;margin-left:-11px;background:var(--card);border:2.5px solid var(--line);border-right:0;border-bottom:0;border-top-left-radius:7px;transform:rotate(45deg)}
+@media(min-width:900px){main{max-width:1080px;padding:20px 24px 40px}.room{inset:auto auto 0 -26px;width:610px;height:351px;overflow:visible}.stage{display:grid;grid-template-columns:440px 1fr;gap:26px;align-items:start}.scene{height:600px;border-radius:30px;border:2.5px solid var(--line);position:sticky;top:20px}#eve{height:350px;bottom:22px;left:50%}.plant{width:132px;bottom:26px;right:12px}.paper{margin:0;min-height:600px}.paper::before{top:150px;left:-11px;margin:0;transform:rotate(-45deg)}#q{padding:32px 34px!important}}
+</style>
+<main>
+  <div class="top"><button id="back" hidden>‹ 上一題</button><b>質穎線上預約</b><span id="count"></span></div>
+  <div class="stage">
+    <div class="scene" aria-hidden="true">
+      <svg class="room" viewBox="0 0 400 230" preserveAspectRatio="xMidYMax slice">
+        <path fill="#f6e3d3" d="M-300-600h1000v900H-300z"/>
+        <path fill="#e3bd9f" d="M-300 182h1000v60H-300z"/><path fill="#fffaf4" stroke="#6b4433" stroke-width="2" d="M-300 172h1000v10H-300z"/>
+        <ellipse cx="200" cy="212" rx="118" ry="13" fill="#f7d9c2"/><ellipse cx="200" cy="212" rx="104" ry="10" fill="none" stroke="#fffaf4" stroke-width="2" stroke-dasharray="7 6"/>
+        <g stroke="#6b4433" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round">
+          <path fill="#fffaf4" d="M238 128V52a34 34 0 0 1 68 0v76z"/><path fill="#fde2b0" d="M245 121V53a27 27 0 0 1 54 0v68z"/><path fill="none" d="M272 26v95M245 72h54"/><path fill="#fffaf4" d="M232 126h80v7h-80z"/>
+          <path fill="none" stroke-width="4" d="M24 74h118M34 74v128M132 74v128M24 203h20M122 203h20"/>
+          <path fill="none" d="M56 76c0 8 0 8-1 10M84 76v10M112 76v10"/>
+          <path fill="#dfb995" d="M44 92l11-6 11 6 7 42-8 2-2-14v30H47v-30l-2 14-7-2z"/><path fill="#fffaf4" stroke-width="1.8" d="M50 89l5 14 5-14-5-3z"/><path fill="none" stroke-width="1.8" d="M55 104v47M49 132h3M59 132h3"/>
+          <path fill="#ee9a74" d="M77 88q7 6 14 0l4 20-3 4c3 18 7 34 8 52-10 5-22 5-32 0 1-18 5-34 8-52l-3-4z"/><path fill="none" stroke-width="1.8" d="M76 112h16M80 126l-3 34M88 126l3 34"/>
+          <path fill="#8b9bb4" d="M104 86h16l6 66h-11l-3-44-3 44H98z"/><path fill="none" stroke-width="1.8" d="M104 93h17"/>
+        </g>
+        <path fill="#fffaf4" opacity=".55" d="M250 116l20-60h12l-22 60z"/>
+      </svg>
+      <div class="plant" id="plant"></div>
+      <img id="eve" src="img/eve-stand.png" alt="">
+    </div>
+<style>
+#q{padding:24px 18px 24px;display:flex;flex-direction:column}
+#q>*{animation:rise .3s both}
+.lead{color:var(--or2);font-size:16px;margin-bottom:2px}
+h2{font-size:clamp(25px,6.8vw,32px);line-height:1.35;text-wrap:balance}
+.hint{color:var(--soft);font-size:15px;margin-top:8px}
+.opts{display:grid;gap:12px;margin-top:18px}
+.o{display:block;width:100%;text-align:left;background:#fff;border:2px solid var(--tan);border-radius:20px;padding:13px 18px;min-height:58px;transition:background .15s,border-color .15s,transform .1s}
+.o b{display:block;font-size:19px;line-height:1.4}.o span{display:block;font-size:15px;line-height:1.5;color:var(--soft);text-wrap:balance}
+.o .m{display:flex;justify-content:space-between;flex-wrap:wrap;gap:0 12px;margin-top:4px}.o .m span{color:var(--ink);font-size:16px}
+.o em{display:block;background:var(--tint);color:var(--or2);border-radius:12px;padding:6px 12px;margin:8px 0 4px;font-size:16px;line-height:1.45;text-wrap:balance}
+.o:hover{border-color:var(--line);background:var(--card)}.o:active{transform:scale(.98)}.o.on{background:#fbd9c0;border-color:var(--line)}.o.on span{color:var(--ink)}
+.three{grid-template-columns:1fr 1fr}.three .o{text-align:center;padding:16px 4px;display:grid;align-content:center}.three span{font-size:14px}
+.f{display:block;width:100%;margin-top:18px;min-height:58px;padding:8px 18px;font-size:21px;background:#fff;border:2px solid var(--tan);border-radius:20px}.f:focus{outline:0;border-color:var(--or);box-shadow:0 0 0 4px #ee794833}
+.f::placeholder{color:#9b8578}
+.bd{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:8px}.bd label{font-size:15px;color:var(--soft);margin-top:16px}.bd .f{margin-top:2px;font-size:19px;padding:8px 10px;color:var(--ink)}
+.go{display:flex;align-items:center;justify-content:center;width:100%;min-height:58px;margin-top:18px;padding:8px 18px;background:var(--or);border:2.5px solid var(--line);border-radius:29px;font-size:20px;line-height:1.3;color:#3a241b;text-decoration:none;text-align:center;transition:transform .1s}
+.go:hover{background:#f28a5e}.go:active{transform:scale(.98)}.go.line{background:#fff}
+.err{color:#b3261e;font-size:15px;min-height:1.6em;margin-top:6px}
+.plain{background:none;border:0;text-decoration:underline;min-height:44px;margin-top:8px;color:var(--soft)}
+</style>
+<style>
+.cal{margin-top:14px}.mo{display:flex;justify-content:space-between;align-items:center;font-size:20px}
+.mo button{width:46px;height:46px;background:#fff;border:2px solid var(--tan);border-radius:50%;font-size:24px;line-height:1}.mo button:disabled{opacity:.3}
+.g{display:grid;grid-template-columns:repeat(7,1fr);gap:6px 4px;margin-top:10px;text-align:center}.g i{font-style:normal;font-size:14px;color:var(--soft)}
+.d{height:44px;padding:0;background:var(--tint);border:2px solid #f0c9ab;border-radius:15px;font-size:18px}.d:hover{border-color:var(--line)}.d.on{background:var(--or);border-color:var(--line)}
+.d:disabled{background:none;border-color:transparent;color:#a48f83;cursor:default}
+.demo{font-size:14px;color:var(--soft);margin-top:16px}
+.tk{margin-top:18px;background:#fff;border:2.5px solid var(--line);border-radius:22px;overflow:hidden}
+.tk header{background:#fbd9c0;padding:8px 14px 8px 18px;font-size:20px;border-bottom:2.5px dashed var(--line);display:flex;justify-content:space-between;align-items:center}
+.tk header svg{width:52px;height:52px}
+.r{display:grid;grid-template-columns:3.6em 1fr auto;gap:8px;align-items:center;padding:4px 8px 4px 18px;min-height:46px;border-bottom:1.5px solid #f3e3d5}.r:last-child{border:0}
+.r dt{color:var(--soft);font-size:15px}.r dd{margin:0;font-size:18px;line-height:1.4;overflow-wrap:anywhere;text-wrap:balance}.r button{background:none;border:0;text-decoration:underline;min-width:44px;min-height:44px;font-size:15px;color:var(--or2)}
+.nb{display:inline-block;margin-right:.3em}.r .sm{font-size:15px}dl{margin:0}
+ol{margin:20px 0 0;padding:0;list-style:none;counter-reset:n;display:grid;gap:14px}
+ol li{counter-increment:n;padding-left:44px;position:relative}ol li::before{content:counter(n);position:absolute;left:0;top:-2px;width:32px;height:32px;background:#fbd9c0;border:2px solid var(--line);border-radius:50%;display:grid;place-items:center;line-height:1}
+ol b{font-size:18px;display:block}
+.acc{font-size:20px;letter-spacing:.03em;overflow-wrap:anywhere;margin-right:12px}#bank .ed{margin:0;color:var(--or2)}.chips{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}.chip{min-height:48px;padding:6px 20px;background:#fff;border:2px solid var(--tan);border-radius:24px;font-size:18px}.chip:hover{border-color:var(--line)}.chip.on{background:#fbd9c0;border-color:var(--line)}
+textarea.f{font-size:19px;line-height:1.5;padding:12px 18px;resize:vertical}.f::placeholder{font-size:18px}
+.steps{margin-top:14px}.steps div{display:grid;grid-template-columns:1fr 46px 4.2em 46px;align-items:center;min-height:58px;border-bottom:1.5px solid #f3e3d5;font-size:18px}.steps output{text-align:center}.steps button{width:46px;height:46px;background:#fff;border:2px solid var(--tan);border-radius:50%;font-size:24px;line-height:1}.steps button:disabled{opacity:.35;cursor:default}
+.rk{display:flex;align-items:center;gap:14px}.rk i{font-style:normal;flex:none;width:32px;height:32px;border:2px solid var(--line);border-radius:50%;display:grid;place-items:center;background:#fff;line-height:1}.rk.on i{background:var(--or)}
+.tk .ed{margin:0;color:var(--or2);font-size:16px}
+.note{background:var(--tint);border-radius:14px;padding:10px 14px;margin-top:14px;color:var(--ink)}.seg .o{padding:10px 4px;min-height:52px}
+.sync{margin-top:22px;background:var(--tint);border-radius:20px;padding:16px 18px}.sync h3{margin:0;font-size:18px;font-weight:400;line-height:1.45;text-wrap:balance}.sync label{display:flex;align-items:center;gap:10px;min-height:48px;cursor:pointer}.sync input[type=checkbox]{appearance:none;flex:none;width:28px;height:28px;margin:0;background:#fff;border:2px solid var(--line);border-radius:9px;display:grid;place-items:center;cursor:pointer}.sync input:checked{background:var(--or)}.sync input:checked::after{content:"";width:7px;height:13px;border:solid #3a241b;border-width:0 3px 3px 0;transform:translateY(-2px) rotate(45deg)}.ok{overflow-wrap:anywhere}
+.l5{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end}.l5 .f{margin-top:8px;min-height:50px;font-size:19px}.l5 .go{margin:0;min-height:50px;width:auto;font-size:18px}
+</style>
+    <div class="paper"><section id="q"></section></div>
+  </div>
+</main>
+<script>
+{
+/* ===== 設定：服務內容沿用「預約系統_資料庫」的服務設定 ===== */
+const LIVE=/github\.io$/.test(location.hostname),PREVIEW=!LIVE,  /* 在 GitHub 上才會真的送出；其他地方是預覽 */
+ API='https://script.google.com/macros/s/AKfycby_d8CbhHDwuHblWqkVnzvVUyzlN4g3bxHoKcnj5Fm_IrpoiEIczcxETIkx6j9dUU7d/exec',LIFF_ID='2011596460-Qec1WONy', CALENDLY='https://calendly.com/floralway-image/30min', LINE_ID='@599orvei',LINE='https://line.me/R/ti/p/'+LINE_ID;
+const SVC=[
+ {id:'COLOR2',n:'個人整合色彩分析 2.0',d:'找出適合你的用色，服裝、彩妝和配件都有方向',min:160,p:'$8,800',dep:3800},
+ {id:'FULL3',n:'全方位定位分析 3.0',d:'色彩、骨骼、臉型到顏體平衡，一次看完整',min:250,p:'$16,800',dep:6800},
+ {id:'SHOPPING',n:'私人陪購',d:'先幫你挑好，當天直接試穿',min:120,p:'$10,800',dep:3800},
+ {id:'CLOSET',n:'衣櫃活化',d:'帶衣服來工作室，找回被忽略的，也弄懂喜歡的那件該怎麼穿',tip:'如果需要到府，車馬費另外核算',min:180,p:'$9,600',dep:3600},
+ {id:'COACHING',n:'年度陪跑',d:'用一年的時間，陪你把分析穿進生活裡',p:'先聊聊再報價',chat:1},
+ {id:'MEN',n:'男士方案',d:'男士穿搭專案、男士形象陪跑',tip:'強烈建議「預諮詢」，避免選錯服務',p:'先聊聊再決定',chat:1}];
+const FEE='$3,000';
+const WORRY=['衣服很多，卻總是穿那幾件','不知道自己適合什麼顏色','知道好看，卻不知道自己怎麼穿','常常買錯，買了又穿不到','有重要的場合要準備','說不上來，想聊聊看'];
+const MAIL=/^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EAST=/宜蘭|花蓮|[台臺]東|東部/;
+const CITY=['台中','台北','高雄'];
+const STUDIO='台中工作室',HOME='到府：';
+const TIMES=['11:00','13:30','16:00'];
+
+const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+let S={i:0,a:{},done:false,edit:false,mo:0};
+let AV={},BANK=null,busyNow=false;
+const ask=async p=>{const r=await fetch(API+'?'+new URLSearchParams(p));const j=await r.json();if(j.error)throw Error(j.error);return j};
+const tell=async b=>{const r=await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(b)});return r.json()};
+const OFF='連線不太順，等一下再按一次';
+const keep=()=>{if(LIVE)try{sessionStorage.setItem('fw-book',JSON.stringify(S))}catch(e){}};
+const dep=()=>S.dep??svc().dep;
+const svc=()=>SVC.find(s=>s.id===S.a.svc);
+const pad=n=>String(n).padStart(2,'0'),ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const WD='日一二三四五六',day=s=>{const d=new Date(s+'T00:00');return `${d.getMonth()+1} 月 ${d.getDate()} 日（${WD[d.getDay()]}）`};
+const end=(t,m)=>{const x=+t.slice(0,2)*60+ +t.slice(3)+m;return pad(x/60|0)+':'+pad(x%60)};
+
+/* 八瓣花：每答一題多亮一些花瓣（正方向是拱形花瓣，斜方向是圓角方形） */
+const PET=['#ee7948','#f6b65c','#f29a86','#f6c98a'];
+const flower=(lit,stem)=>{let p='';for(let k=0;k<8;k++){const on=k<lit,f=on?PET[k%4]:'#fbeee2';
+  p+=`<g transform="rotate(${k*45})">${k%2?`<rect x="-12" y="-47" width="24" height="25" rx="8" fill="${f}"/><rect x="-4" y="-39" width="8" height="8" rx="2" fill="#fffaf4" stroke-width="1.6"/>`:`<path fill="${f}" d="M-13-18V-38a13 13 0 0 1 26 0V-18z"/><path fill="#fffaf4" stroke-width="1.6" d="M0-43l5 6-5 6-5-6z"/>`}</g>`}
+  return `<svg viewBox="-56 -56 112 ${stem?206:112}"><g stroke="#6b4433" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">${stem?'<path fill="none" stroke-width="8" d="M0 30C-3 60 3 78 0 108"/><path fill="none" stroke="#8fae7c" stroke-width="4" d="M0 30C-3 60 3 78 0 108"/><path fill="#a4bf8e" d="M0 88C8 66 28 62 40 66 36 84 18 94 0 90zM-1 78C-10 58-28 56-38 60-34 76-16 84-1 80z"/><path fill="#d98a62" d="M-28 112h56l-6 32a5 5 0 0 1-5 4h-34a5 5 0 0 1-5-4z"/><rect fill="#e9a17b" x="-32" y="102" width="64" height="14" rx="5"/>':''}${p}<circle r="22" fill="#fffaf4"/><path fill="none" d="M-9 5Q0 15 9 5"/><path fill="none" stroke-width="5" d="M-7-5v1M7-5v1"/></g>${lit?'<g fill="#f29a86" opacity=".6"><circle cx="-13" cy="4" r="3.4"/><circle cx="13" cy="4" r="3.4"/></g>':''}</svg>`};
+
+/* ===== 題目：一頁一題 ===== */
+const opt=(k,v,html,c='')=>`<button class="o ${S.a[k]===v?'on':''} ${c}" data-k="${k}" data-v="${esc(v)}">${html}</button>`;
+const Q={
+ name:{e:'stand',lead:'嗨，我是 Evelyn',q:()=>'先告訴我，怎麼稱呼你呢？',body:()=>`<input class="f" id="f-name" maxlength="20" autocomplete="name" aria-label="怎麼稱呼你" placeholder="名字或暱稱都可以" value="${esc(S.a.name)}">`,
+  get:()=>{const v=$('f-name').value.trim();if(!v)return'寫個名字或暱稱，我才知道怎麼叫你';S.a.name=v}},
+ path:{e:'idea',lead:()=>`${S.a.name}，很高興認識你`,q:()=>'今天想從哪裡開始？',body:()=>`<div class="opts">${opt('path','chat','<b>我還不確定，想先聊聊</b><span>線上預諮詢，30 分鐘，免費</span>')}${opt('path','book','<b>我知道自己想預約什麼</b><span>直接選服務和時間</span>')}</div>`},
+ svc:{e:'think',lead:'好，我們來看看',q:()=>'想預約哪一項服務？',body:()=>`<div class="opts">${SVC.map(s=>opt('svc',s.id,`<b>${s.n}</b><span>${s.d}</span>${s.tip?`<em>${s.tip}</em>`:''}<span class="m"><span>${s.min?s.min+' 分鐘':s.id==='MEN'?'免費預諮詢 30 分鐘':'為期一年'}</span><span>${s.p}</span></span>`)).join('')}</div>`},
+ worry:{e:'think',lead:()=>S.a.svc==='MEN'?'男士方案，我們先用免費預諮詢聊聊，避免選錯服務':S.a.svc==='COACHING'?'年度陪跑會先從 30 分鐘免費預諮詢開始':'不用想太久，憑感覺選就好',q:()=>'穿搭上，最卡的是哪件事？',body:()=>`<div class="opts">${WORRY.map(w=>opt('worry',w,`<b>${w}</b>`)).join('')}</div>`},
+ city:{e:'walk',lead:()=>'選好了：'+svc().n,q:()=>S.a.svc==='CLOSET'?'你想在哪裡進行？':'你想在哪個城市進行？',body:()=>{if(S.a.svc==='CLOSET')return closet();const c=S.a.city,oth=c&&!CITY.includes(c),shop=S.a.svc==='SHOPPING';
+   return `<div class="opts three">${CITY.map(x=>opt('city',x,`<b>${x}</b>${shop?`<span>${x==='台中'?'免車馬費':'車馬費 +'+FEE}</span>`:''}`)).join('')}<button class="o ${oth?'on':''}" id="other" aria-expanded="${!!oth}"><b>其他</b><span>${shop?'車馬費 +'+FEE:'自己填'}</span></button></div>${shop?`<p class="hint">外縣市陪購，每次車馬費 ${FEE}<br>東部需另外報價</p>`:''}<div id="obox" ${oth?'':'hidden'}><input class="f" id="f-city" maxlength="20" aria-label="其他城市" placeholder="例如：新竹、台南" value="${oth?esc(c):''}"><p class="err" id="err" role="alert"></p><button class="go" id="cityok">下一題</button></div>`},
+  put:()=>{const v=$('f-city').value.trim();if(!v)return S.a.svc==='CLOSET'?'寫一下到府的縣市和區域':'寫一下想進行的城市';const c=(S.a.svc==='CLOSET'?HOME:'')+v;if(LIVE&&c!==S.a.city){delete S.a.date;delete S.a.time}S.a.city=c}},
+ date:{e:'idea',lead:()=>`${S.a.city}，收到`,q:()=>'哪一天方便呢？',body:cal},
+ time:{e:'stand',lead:()=>day(S.a.date),q:()=>'想約幾點開始？',body:()=>`<div class="opts">${times().map(t=>opt('time',t,`<b>${t} 開始</b><span>大約到 ${end(t,svc().min)}</span>`)).join('')}</div>${LIVE?'':'<p class="demo">預覽版的時段是示範用，正式版會讀你的 Google 行事曆</p>'}`},
+ birth:{e:'stand',lead:'快完成了',q:()=>'你的生日是哪一天？',body:()=>{const [y,m,d]=(S.a.birth||'--').split('-'),o=(a,b,v,u)=>{let r='<option value="">選擇</option>';for(let i=a;a<b?i<=b:i>=b;i+=a<b?1:-1)r+=`<option value="${pad(i)}" ${pad(i)===v?'selected':''}>${i}</option>`;return r},Y=new Date().getFullYear();
+   return `<div class="bd"><label>西元年<select class="f" id="f-y">${o(Y-10,Y-90,y)}</select></label><label>月<select class="f" id="f-m">${o(1,12,m)}</select></label><label>日<select class="f" id="f-d">${o(1,31,d)}</select></label></div>`},
+  get:()=>{const v=['f-y','f-m','f-d'].map(i=>$(i).value);if(v.includes(''))return'年、月、日都要選喔';const s=v.join('-');if(ymd(new Date(s+'T00:00'))!==s)return'這一天好像不存在，再確認一下';S.a.birth=s}},
+ contact:{e:'think',lead:'最後一題',q:()=>'要怎麼聯絡你？',body:()=>{const m=S.a.ct==='email';
+   return `<div class="opts three seg" role="group" aria-label="聯絡方式"><button class="o ${m?'':'on'}" data-ct="phone" aria-pressed="${!m}"><b>手機</b></button><button class="o ${m?'on':''}" data-ct="email" aria-pressed="${m}"><b>Email</b></button></div>${m?`<input class="f" id="f-ct" type="email" inputmode="email" autocomplete="email" maxlength="80" aria-label="Email" placeholder="name@example.com" value="${esc(S.a.contact)}">`:`<input class="f" id="f-ct" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" aria-label="手機號碼" placeholder="0912 345 678" value="${esc(S.a.contact)}">`}<p class="hint note">加官方 LINE（${LINE_ID}）以後，記得打聲招呼喔</p>${lineBox()}`},
+  get:()=>{const v=$('f-ct').value.trim();if(S.a.ct==='email'){if(!MAIL.test(v))return'Email 好像不完整，再看一下'}else if(v.replace(/\D/g,'').length<8)return'號碼好像少了幾碼，再看一下';S.a.contact=v}},
+ ok:{e:'idea',lead:()=>`${S.a.name}，都填好了`,q:()=>'幫我看看這樣對嗎？',body:()=>ticket(true)}};
+const chat=()=>S.a.path==='chat'||!!svc()?.chat;
+const flow=()=>!S.a.path?['name','path','svc','city','date','time','birth','contact','ok']:S.a.path==='chat'?['name','path','worry','contact','ok']:svc()?.chat?['name','path','svc','worry','contact','ok']:['name','path','svc','city','date','time','birth','contact','ok'];
+
+function closet(){const c=S.a.city||'',h=c.startsWith(HOME);
+ return `<div class="opts">${opt('city',STUDIO,'<b>帶衣服來工作室</b><span>台中，不用車馬費</span>')}<button class="o ${h?'on':''}" id="other" aria-expanded="${h}"><b>需要到府</b><span>車馬費另外核算，我會先跟你確認</span></button></div><div id="obox" ${h?'':'hidden'}><input class="f" id="f-city" maxlength="30" aria-label="到府的縣市和區域" placeholder="例如：台中市北區" value="${h?esc(c.slice(HOME.length)):''}"><p class="err" id="err" role="alert"></p><button class="go" id="cityok">下一題</button></div>`}
+const monthOf=mo=>{const n=new Date(),f=new Date(n.getFullYear(),n.getMonth()+mo,1);return ymd(f).slice(0,7)};
+const avKey=m=>[S.a.svc,S.a.city,m].join('|');
+function loadMonth(m){const k=avKey(m);if(AV[k]!==undefined&&AV[k]!=='err')return;AV[k]='load';ask({action:'avail',svc:S.a.svc,city:S.a.city,month:m}).then(j=>{AV[k]=j.days},()=>{AV[k]='err'}).then(()=>{if(!S.done&&flow()[S.i]==='date'&&monthOf(S.mo)===m)draw(false)})}
+function open(d){if(LIVE){const v=ymd(d),x=AV[avKey(v.slice(0,7))];return !!x?.[v]}const t=new Date();t.setHours(0,0,0,0);const n=Math.round((d-t)/864e5),w=d.getDay();return n>=3&&n<=60&&w>1&&(d.getDate()*7+d.getMonth())%5!==0}
+const times=()=>LIVE?AV[avKey(S.a.date.slice(0,7))]?.[S.a.date]||[]:TIMES;
+function cal(){const mk=monthOf(S.mo);if(LIVE)loadMonth(mk);const st=LIVE?AV[avKey(mk)]:0,msg=!LIVE?'預覽版的日期是示範用，正式版會讀你的 Google 行事曆':st==='load'?'正在看這個月有哪些空檔…':st==='err'?'時段沒有載入成功，<button class="plain" data-mo="0">再試一次</button>':!Object.keys(st||{}).length?'這個月都滿了，看看下個月':'有框的日期可以約';const n=new Date(),f=new Date(n.getFullYear(),n.getMonth()+S.mo,1),last=new Date(f.getFullYear(),f.getMonth()+1,0).getDate();let r='<i></i>'.repeat(f.getDay());
+ for(let i=1;i<=last;i++){const d=new Date(f.getFullYear(),f.getMonth(),i),v=ymd(d);r+=`<button class="d ${S.a.date===v?'on':''}" data-k="date" data-v="${v}" aria-label="${day(v)}" ${open(d)?'':'disabled'}>${i}</button>`}
+ return `<div class="cal"><div class="mo"><button data-mo="-1" aria-label="上個月" ${S.mo?'':'disabled'}>‹</button><span>${f.getFullYear()} 年 ${f.getMonth()+1} 月</span><button data-mo="1" aria-label="下個月" ${S.mo<2?'':'disabled'}>›</button></div><div class="g">${[...WD].map(w=>`<i>${w}</i>`).join('')}${r}</div></div><p class="demo" role="status">${S.gone?'剛剛那個時段被約走了，再挑一個時間<br>':''}${msg}</p>`}
+function ticket(ed){const a=S.a,s=svc(),R=chat()?[['name','稱呼',a.name],['path','項目','線上預諮詢（免費）'],...(s?[['svc','想了解',s.n]]:[]),['worry','想聊',a.worry],['contact',a.ct==='email'?'Email':'手機',a.contact]]:
+ [['name','稱呼',a.name],['svc','服務',s.n],['city','地點',a.city],['date','日期',day(a.date)],['time','時間',a.time+' – '+end(a.time,s.min)],['birth','生日',a.birth?.replace(/-/g,' / ')],['contact',a.ct==='email'?'Email':'手機',a.contact],[0,'訂金','$'+dep().toLocaleString()]].filter(x=>x[2]);
+ if(!chat()&&a.svc==='CLOSET'&&a.city?.startsWith(HOME))R.push([0,'車馬費','另外核算']);
+ if(!chat()&&a.svc==='SHOPPING'&&a.city!=='台中')R.push([0,'車馬費',EAST.test(a.city)?'東部另外報價':FEE+'／次']);
+ return `<div class="tk"><header>花路預約券${flower(8)}</header><dl>${R.map(([k,l,v])=>`<div class="r"><dt>${l}</dt><dd ${l==='Email'?'class="sm"':''}>${esc(v)}</dd>${ed&&k?`<button data-ed="${k}" aria-label="修改${l}">修改</button>`:'<span></span>'}</div>`).join('')}</dl></div>`}
+
+const mail=()=>S.a.mail||(S.a.ct==='email'?S.a.contact:'');
+const bank=()=>!LIVE?'正式版會在這裡顯示匯款帳號':!BANK?'匯款帳號載入中…':BANK.bankAccount?`${esc(BANK.bankName)}<br><span class="acc">${esc(BANK.bankAccount)}</span><button class="plain ed" id="cp">複製帳號</button>`:'請在官方 LINE 跟我說，我把帳號傳給你';
+const sync=()=>`<div class="sync"><h3>需要將此行程同步到你的手機行事曆嗎？</h3><label><input type="checkbox" id="sync" ${S.a.sync?'checked':''}><span>好，寄會議邀請給我</span></label><div id="sbox" ${S.a.sync?'':'hidden'}>${S.a.sent?`<p class="ok" role="status">${S.st==='已確認'?'邀請寄到這裡了':'好，訂金確認後，邀請會寄到'}<br>${esc(S.a.sent)}<br>打開信按「接受」，就會加進行事曆</p>`:`<div class="l5"><input class="f" id="f-mail" type="email" inputmode="email" autocomplete="email" maxlength="80" aria-label="收邀請的 Email" placeholder="name@example.com" value="${esc(mail())}"><button class="go" id="sok">確定</button></div><p class="err" id="es" role="alert"></p>`}</div></div>`;
+/* ===== LINE 登入：在 LINE 裡打開會自動連結；一般瀏覽器由客人自己按 ===== */
+const lineBox=()=>!LIVE?'':S.line?`<p class="hint">已連結 LINE：${esc(S.line.n)}，提醒會自動傳給你</p>`:'<button class="go line" id="lin">連結 LINE，自動收到提醒</button>';
+let liffP=null;
+const liffReady=()=>liffP||=new Promise((ok,no)=>{const c=document.createElement('script');c.src='https://static.line-scdn.net/liff/edge/2/sdk.js';c.onload=ok;c.onerror=no;document.head.append(c)}).then(()=>liff.init({liffId:LIFF_ID}));
+const linkLine=async()=>{await liffReady();if(!liff.isLoggedIn()){if(liff.isInClient())liff.login();return}const p=await liff.getProfile();S.line={id:p.userId,n:p.displayName};keep()};
+
+/* ===== 陪購表單：預約送出後才出現，一頁一題 ===== */
+const PURP=['上班','約會','旅行','日常','面試'],ITEMS=[['完整穿搭','套'],['上衣','件'],['下身','件'],['外套','件'],['洋裝','件']],EXTRA=['彩妝','飾品','鞋子','包包','其他配件'];
+const P=()=>S.p||(S.p={am:'整體預算',a:'',b:'',c:[],ct:'',d:{},dt:'',e:null,et:'',r:[]});
+const chip=(g,v,on)=>`<button class="chip ${on?'on':''}" data-chip="${g}" data-v="${v}" aria-pressed="${!!on}">${v}</button>`;
+const area=(id,v,ph,l,big)=>big?`<textarea class="f" id="${id}" rows="3" maxlength="300" aria-label="${l}" placeholder="${ph}">${esc(v)}</textarea>`:`<input class="f" id="${id}" maxlength="80" aria-label="${l}" placeholder="${ph}" value="${esc(v)}">`;
+const PREP=[
+ {t:'A｜陪購預算',e:'think',q:'這次的預算大約多少？',h:'整體購物預算，或每件單品可接受的價格區間都可以',body:p=>`<div class="opts three seg">${['整體預算','單品區間'].map(m=>`<button class="o ${p.am===m?'on':''}" data-am="${m}" aria-pressed="${p.am===m}"><b>${m}</b></button>`).join('')}</div>${area('p-a',p.a,p.am==='整體預算'?'例如：20,000 元':'例如：上衣 1,500–3,000 元','陪購預算')}`,save:p=>{p.a=$('p-a').value.trim()},bad:p=>!p.a&&'給我一個大概的範圍就好'},
+ {t:'B｜品牌偏好',e:'idea',q:'平常喜歡或常買哪些品牌？',h:'沒有特別偏好的話，可以直接跳下一題',body:p=>area('p-b',p.b,'想到的都可以寫','品牌偏好',1),save:p=>{p.b=$('p-b').value.trim()}},
+ {t:'C｜陪購需求與目的',e:'stand',q:'這次主要想穿去哪裡？',h:'可以複選',body:p=>`<div class="chips">${PURP.map(v=>chip('c',v,p.c.includes(v))).join('')}</div>${area('p-ct',p.ct,'其他需求，或想多說一點','需求與目的補充')}`,save:p=>{p.ct=$('p-ct').value.trim()},bad:p=>!p.c.length&&!p.ct&&'選一個場合，或寫下你的需求'},
+ {t:'D｜預計購入的品項及數量',e:'walk',q:'想帶哪些衣服回家？',h:'此部分會盡可能滿足',body:p=>`<div class="steps">${ITEMS.map(([n,u])=>`<div><span>${n}</span><button data-st="-1" data-v="${n}" aria-label="減少${n}" ${p.d[n]?'':'disabled'}>−</button><output>${p.d[n]||0} ${u}</output><button data-st="1" data-v="${n}" aria-label="增加${n}">+</button></div>`).join('')}</div>${area('p-dt',p.dt,'其他品項，例如：襯衫 2 件','其他品項')}`,save:p=>{p.dt=$('p-dt').value.trim()},bad:p=>!ITEMS.some(([n])=>p.d[n])&&!p.dt&&'至少選一項，大概的數量就好'},
+ {t:'E｜其他購物需求',e:'think',q:'服裝之外，還想看什麼？',h:'可以複選',body:p=>`<div class="chips">${EXTRA.map(v=>chip('e',v,p.e?.includes(v))).join('')}${chip('e','這次沒有',p.e&&!p.e.length)}</div>${p.e?.includes('其他配件')?area('p-et',p.et,'想看哪些配件？','其他配件'):''}`,save:p=>{if($('p-et'))p.et=$('p-et').value.trim()},bad:p=>!p.e&&'選一個，沒有的話點「這次沒有」'},
+ {t:'E-1｜優先順序',e:'idea',q:'照想要的順序點一點',h:'第一個點的最優先，我會依照你的需求及當天的試穿狀況，盡可能安排及滿足',only:p=>p.e?.length>1,body:p=>`<div class="opts">${p.e.map(v=>{const n=p.r.indexOf(v)+1;return `<button class="o rk ${n?'on':''}" data-rk="${v}"><i>${n||''}</i><b>${v}</b></button>`}).join('')}</div>`,save(){},bad:p=>p.r.length<p.e.length&&'每一項都點一下，再點一次可以取消'}];
+const plist=()=>PREP.filter(x=>!x.only||x.only(P()));
+const prepRows=()=>{const p=P();return [['預算',p.am+'　'+p.a],['品牌',p.b||'沒有特別偏好'],['目的',[...p.c,p.ct].filter(Boolean).join('、')],['品項',[...ITEMS.filter(([n])=>p.d[n]).map(([n,u])=>`${n} ${p.d[n]} ${u}`),p.dt].filter(Boolean).join('、')],['其他',!p.e?.length?'這次沒有':(p.e.length>1?p.r:p.e).map((v,i)=>(p.e.length>1?i+1+'. ':'')+(v==='其他配件'&&p.et?p.et:v)).join('　')]]};
+const prepCard=()=>S.a.svc!=='SHOPPING'?'':S.pok?`<div class="tk"><header>陪購表單<button class="plain ed" id="pgo">修改</button></header><dl>${prepRows().map(([l,v])=>`<div class="r"><dt>${l}</dt><dd>${v.split(/(?<=、)|　/).map(x=>x.length<14?`<span class="nb">${esc(x)}</span>`:esc(x)).join(l==='其他'?' ':'')}</dd><span></span></div>`).join('')}</dl></div>`:`<div class="sync"><h3>陪購表單還沒填</h3><p class="hint">填好之後，我才能先幫你挑品牌和規劃路線</p><button class="go" id="pgo">現在填</button></div>`;
+function drawPrep(focus=true){const L=plist(),p=P();S.prep=Math.min(S.prep,L.length);const x=L[S.prep-1];
+ $('q').innerHTML=x?`<p class="lead">${x.t}</p><h2 tabindex="-1">${x.q}</h2><p class="hint">${x.h}</p>${x.body(p)}<p class="err" id="err" role="alert"></p><button class="go" id="pnext">${S.prep===L.length?'填好了':'下一題'}</button>`
+  :`<p class="lead">${esc(S.a.name)}，時段先幫你留著了</p><h2 tabindex="-1">接著聊聊你想買什麼</h2><p class="hint">為了讓陪購當天更有效率，也讓我能事先進行品牌篩選、商品物色及陪購路線規劃，想麻煩你先提供以下資訊</p><button class="go" id="pnext">開始填</button><button class="plain" id="plater">晚點再填，先看訂金資訊</button>`;
+ $('back').hidden=!x;$('count').textContent=x?`${S.prep} / ${L.length}`:'陪購表單';scene(x?x.e:'cheer',8);
+ if(focus){$('q').querySelector('h2').focus({preventScroll:true});scrollTo({top:0,behavior:'instant'})}}
+const five=()=>S.l5||S.st==='待對帳'||S.st==='待對帳（未入帳）';
+const DONE=()=>{if(chat())return `<p class="lead">花開滿了</p><h2 tabindex="-1">最後，挑一個聊聊的時間</h2><p class="hint">什麼都不用準備，帶一杯喜歡的飲料上線就好</p>${ticket()}<a class="go" href="${CALENDLY}" target="_blank" rel="noopener">選預諮詢時間</a>`;
+ const n=esc(S.a.name),li=`<a class="go line" href="${LINE}" target="_blank" rel="noopener">加入官方 LINE</a>`;
+ if(S.st==='已釋出')return `<p class="lead">保留時間到了</p><h2 tabindex="-1">${n}，這個時段先釋出了</h2><p class="hint">想約的時候隨時回來，已經匯款的話，在官方 LINE 跟我說</p>${ticket()}<a class="go" href="${location.pathname}">重新挑時段</a>${li}`;
+ if(S.st==='已確認')return `<p class="lead">花開滿了</p><h2 tabindex="-1">${n}，預約成立，到時見</h2>${ticket()}${prepCard()}${sync()}${li}`;
+ return `<p class="lead">花開滿了</p><h2 tabindex="-1">${n}，時段先幫你留著了</h2>${ticket()}${prepCard()}<ol><li><b>24 小時內轉帳訂金 $${dep().toLocaleString()}</b><span id="bank">${bank()}</span></li><li><b>${five()?'後五碼收到了':'填上帳號後五碼'}</b>${five()?'時段鎖住了，到帳後會通知你':'<div class="l5"><input class="f" id="f-l5" inputmode="numeric" maxlength="5" aria-label="匯款帳號後五碼" placeholder="12345"><button class="go" id="l5">送出</button></div><p class="err" id="e5" role="status"></p>'}</li><li><b>${S.line?'LINE 已經連結':'加入官方 LINE'}</b>${S.line||!LIVE?'確認通知和行前提醒會傳到這裡':'跟我打聲招呼，方便我聯絡你'}</li></ol>${sync()}${li}`};
+
+const T=x=>typeof x==='function'?x():x;let last=-1;
+function scene(img,lit){const e=$('eve'),u=`img/eve-${img}.png`;if(!e.src.endsWith(u)){e.src=u;e.className='';void e.offsetWidth;e.className='hi'}
+ if(lit!==last){const p=$('plant');p.innerHTML=flower(lit,1);p.className='plant';void p.offsetWidth;p.className='plant'+(lit>last?' up':'');last=lit}}
+function draw(focus=true){keep();if(S.done&&S.prep!=null)return drawPrep(focus);const F=flow();S.i=Math.min(S.i,F.length-1);const k=F[S.i],q=Q[k],lit=S.done?8:Math.round(S.i/F.length*8);
+ $('q').innerHTML=S.done?DONE()+(PREVIEW?'<p class="demo">這是預覽版，資料沒有送出</p><button class="plain" id="again">從頭再試一次</button>':''):
+  `<p class="lead">${esc(T(q.lead))}</p><h2 tabindex="-1">${esc(q.q())}</h2>${q.body()}${q.get?'<p class="err" id="err" role="alert"></p><button class="go" id="next">下一題</button>':k==='ok'?'<button class="go" id="send">'+(chat()?'沒錯，去選時間':'沒錯，送出預約')+'</button>':''}`;
+ $('back').hidden=S.done||!S.i;$('count').textContent=S.done?'完成':S.a.path?`${S.i+1} / ${F.length}`:`第 ${S.i+1} 題`;
+ scene(S.done?'cheer':q.e,lit);
+ if(focus){$('q').querySelector('h2').focus({preventScroll:true});scrollTo({top:0,behavior:'instant'})}}
+const ready=k=>k==='ok'||S.a[k]!=null;
+function next(){const F=flow();S.i++;if(S.edit){const m=F.findIndex(k=>!ready(k));S.i=m<0?F.length-1:m;if(m<0||F[m]==='ok')S.edit=false}draw()}
+$('back').onclick=()=>{if(S.prep!=null){plist()[S.prep-1].save(P());S.prep--;return draw()}S.edit=false;S.i--;draw()};
+let lock=false;
+$('q').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b||lock)return;
+ if(S.prep!=null){const p=P(),x=plist()[S.prep-1],D=b.dataset,redo=()=>{const f=b.dataset;drawPrep(false);[...$('q').querySelectorAll('button')].find(y=>y.dataset.v===f.v&&y.dataset.st===f.st&&y.dataset.am===f.am&&y.dataset.rk===f.rk)?.focus({preventScroll:true})};
+  if(x)x.save(p);
+  if(D.am){if(D.am!==p.am){p.am=D.am;p.a=''}redo()}
+  else if(D.chip==='c'){p.c=p.c.includes(D.v)?p.c.filter(v=>v!==D.v):[...p.c,D.v];redo()}
+  else if(D.chip==='e'){const c=p.e||[];p.e=D.v==='這次沒有'?[]:c.includes(D.v)?c.filter(v=>v!==D.v):[...c,D.v];if(!p.e.length&&D.v!=='這次沒有')p.e=null;p.r=p.r.filter(v=>p.e?.includes(v));redo()}
+  else if(D.st){p.d[D.v]=Math.max(0,Math.min(20,(p.d[D.v]||0)+ +D.st));redo()}
+  else if(D.rk){p.r=p.r.includes(D.rk)?p.r.filter(v=>v!==D.rk):[...p.r,D.rk];redo()}
+  else if(b.id==='plater'){S.prep=null;draw()}
+  else if(b.id==='pnext'){const e=x?.bad?.(p);if(e){$('err').textContent=e;return}if(S.prep===plist().length)later(b,{action:'prep',prep:p},()=>$('err'),()=>{S.pok=true;S.prep=null;draw()});else{S.prep++;draw()}}
+  return}
+ if(b.id==='pgo'){S.prep=1;return draw()}
+ if(b.dataset.ct){if(b.dataset.ct!==(S.a.ct||'phone')){S.a.ct=b.dataset.ct;delete S.a.contact;draw(false);$('f-ct').focus()}return}
+ if(b.dataset.k){const {k,v}=b.dataset;if(k==='date'){delete S.gone;if(v!==S.a.date)delete S.a.time}if(LIVE&&((k==='svc'&&v!==S.a.svc)||(k==='city'&&v!==S.a.city))){delete S.a.date;delete S.a.time}if(k==='svc'&&(v==='CLOSET')!==(S.a.svc==='CLOSET'))delete S.a.city;S.a[k]=v;if(k==='path'&&v==='chat')delete S.a.svc;
+  $('q').querySelectorAll('.on').forEach(x=>x.classList.remove('on'));b.classList.add('on');lock=true;setTimeout(()=>{lock=false;next()},260)}
+ else if(b.dataset.mo){if(b.dataset.mo==='0')delete AV[avKey(monthOf(S.mo))];S.mo+=+b.dataset.mo;draw(false)}
+ else if(b.dataset.ed){S.edit=true;S.i=flow().indexOf(b.dataset.ed);draw()}
+ else if(b.id==='other'){$('q').querySelectorAll('.on').forEach(x=>x.classList.remove('on'));b.classList.add('on');b.ariaExpanded='true';$('obox').hidden=false;$('f-city').focus()}
+ else if(b.id==='next'||b.id==='cityok')submit();
+ else if(b.id==='send')send(b);
+ else if(b.id==='lin'){b.disabled=true;b.textContent='正在打開 LINE…';const v=$('f-ct').value.trim();if(v)S.a.contact=v;S.login=1;keep();liffReady().then(()=>{if(liff.isLoggedIn())return linkLine().then(()=>draw(false));liff.login({redirectUri:location.origin+location.pathname})}).catch(()=>{b.disabled=false;b.textContent='LINE 沒有打開，再按一次'})}
+ else if(b.id==='l5'){const v=$('f-l5').value.trim();if(!/^\d{5}$/.test(v))$('e5').textContent='要填五個數字喔';else later(b,{action:'last5',last5:v},()=>$('e5'),()=>{S.l5=v;draw(false)})}
+ else if(b.id==='cp')navigator.clipboard.writeText(BANK.bankAccount).then(()=>{b.textContent='已複製'},()=>{});
+ else if(b.id==='sok'){const v=$('f-mail').value.trim();if(MAIL.test(v))later(b,{action:'sync',email:v},()=>$('es'),()=>{S.a.mail=S.a.sent=v;resync()});else $('es').textContent='Email 好像不完整，再看一下'}
+ else if(b.id==='again'){S={i:0,a:{},done:false,edit:false,mo:0};draw()}});
+const resync=()=>{$('q').querySelector('.sync').outerHTML=sync()};
+$('q').addEventListener('change',e=>{if(e.target.id==='sync'){S.a.sync=e.target.checked;if(!S.a.sync){if(LIVE&&S.a.sent)tell({action:'sync',b:S.id,k:S.k,email:''}).catch(()=>{});delete S.a.sent}keep();resync();$('sync').focus()}});
+async function send(b){
+ const fin=()=>{S.done=true;if(S.a.svc==='SHOPPING'&&!chat())S.prep=0;draw()};
+ if(!LIVE)return fin();if(busyNow)return;busyNow=true;b.disabled=true;const old=b.textContent;b.textContent='送出中…';
+ const a=S.a,c=chat(),m=a.ct==='email';let j;
+ try{j=await tell({action:'submit',v:2,name:a.name,phone:m?'':a.contact,email:m?a.contact:'',birthday:c?'':a.birth,services:[c?'PRECONSULT':a.svc],city:c?'線上':a.city,date:c?'':a.date,time:c?'':a.time,worry:c?a.worry:'',interest:c&&svc()?svc().n:'',lineUserId:S.line?.id||'',lineDisplayName:S.line?.n||''})}catch(e){}
+ busyNow=false;
+ if(j?.success){S.id=j.bookingId;S.k=j.k;if(!c)loadBank();return fin()}
+ if(j?.taken){AV={};delete a.date;delete a.time;S.gone=1;S.edit=true;S.i=flow().indexOf('date');return draw()}
+ b.disabled=false;b.textContent=old;let e=$('serr');if(!e){e=document.createElement('p');e.id='serr';e.className='err';e.setAttribute('role','alert');b.before(e)}e.textContent=j?.error||OFF}
+const loadBank=()=>ask({action:'paymentinfo'}).then(j=>{BANK=j;const x=$('bank');if(x)x.innerHTML=bank()},()=>{BANK={};const x=$('bank');if(x)x.innerHTML=bank()});
+async function later(b,body,box,ok){if(!LIVE)return ok();if(busyNow)return;busyNow=true;const t=b.textContent;b.disabled=true;b.textContent='…';let j;try{j=await tell({b:S.id,k:S.k,...body})}catch(e){}busyNow=false;b.disabled=false;b.textContent=t;if(j?.success)ok();else box().textContent=j?.error||OFF}
+function submit(){const q=Q[flow()[S.i]],e=(q.get||q.put)();if(e)$('err').textContent=e;else next()}
+$('q').addEventListener('input',()=>{if($('err'))$('err').textContent=''});
+$('q').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing&&S.prep!=null&&e.target.matches('input')){e.preventDefault();$('pnext').click();return}
+ if(e.key==='Enter'&&!e.isComposing&&e.target.matches('input:not([type=checkbox])')&&($('next')||$('cityok'))){e.preventDefault();submit()}});
+const h=window.claude?.hot,start=d=>{if(d?.a)S=d;draw(false)};
+if(LIVE)boot();else{h?.snapshot?.(()=>S);h?.ready?h.ready(start):start(h?.data)}
+async function boot(){
+ let q=new URLSearchParams(location.search);const st=q.get('liff.state');if(st?.includes('?'))q=new URLSearchParams(st.slice(st.indexOf('?')));
+ const b=q.get('b'),k=q.get('k'),back=/[?&](code|liffClientId|liff\.state)=/.test(location.search),inLine=/\bLine\//i.test(navigator.userAgent);
+ ask({action:'services'}).then(j=>{for(const x of j.services){const s=SVC.find(v=>v.id===x.code);if(s&&!s.chat){s.dep=x.deposit;s.min=x.durationMinutes;if(x.price)s.p=x.price}}if(!S.done&&flow()[S.i]==='svc')draw(false)},()=>{});
+ if(b&&k){$('q').innerHTML='<p class="lead">找你的預約</p><h2>等我一下</h2>';scene('think',4);
+  try{const {booking:o}=await ask({action:'booking',b,k});S={i:0,a:{path:'book',name:o.name,svc:o.svc,city:o.city,date:o.date,time:o.time,sync:!!o.sync,sent:o.sync,mail:o.sync},done:true,mo:0,id:b,k,st:o.status,dep:o.deposit,line:{id:'',n:''}};
+   if(o.prep){S.p={...o.prep,d:o.prep.d||{}};S.pok=true}loadBank();draw(false)}
+  catch(e){$('q').innerHTML=`<p class="lead">沒有找到這筆預約</p><h2>連結可能不完整</h2><p class="hint">回到 LINE 的提醒卡再點一次，或直接在官方 LINE 跟我說</p><a class="go line" href="${LINE}">打開官方 LINE</a>`}
+  return}
+ try{const o=JSON.parse(sessionStorage.getItem('fw-book'));if(o?.a){S=o;if(S.done&&!chat())loadBank()}}catch(e){}
+ draw(false);
+ if(inLine||back||S.login){const was=S.login;delete S.login;linkLine().then(()=>{if(back)history.replaceState(null,'',location.pathname);if(S.line&&!S.done&&(was||flow()[S.i]==='contact'))draw(false)}).catch(()=>{})}}
+}
+</script>
+</body>
+</html>
